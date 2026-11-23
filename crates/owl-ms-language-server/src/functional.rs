@@ -575,11 +575,11 @@ impl OntologyDocument for InternalOfnDocument {
         // TODO optimize
         // TODO include ontology iri
         let iri_hover = self
-            .definitions
+            .references
             .iter()
             .find(|d| d.range().contains(pos))
             .map(|d| HoverResult::Iri {
-                iri: d.value().iri.clone(),
+                iri: d.value().clone(),
                 range: *d.range(),
             });
 
