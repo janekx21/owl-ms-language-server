@@ -7,9 +7,10 @@ use std::{
 
 use itertools::Itertools;
 use log::{debug, trace};
+use pretty::RcDoc;
 use ropey::Rope;
 use tower_lsp::lsp_types::{DidChangeTextDocumentParams, PositionEncodingKind, Url};
-use tree_sitter_c2rust::{Language, Parser, Query, QueryCursor, StreamingIterator};
+use tree_sitter_c2rust::{Language, Node, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::{
     consts::ofn_keyword_hover_info,
@@ -25,10 +26,10 @@ use crate::{
     range::{LineRange, Range, RangeBox},
     rope_provider::RopeProvider,
     workspace::{
-        changes_from_lsp, trim_full_iri_rope_slice, Annotation, Diagnostic, DiagnosticKind,
-        DocumentId, FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult,
-        IriAtPosition, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo,
-        Workspace,
+        changes_from_lsp, node_text, trim_full_iri_rope_slice, Annotation, Diagnostic,
+        DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType, Highlights,
+        HoverResult, IriAtPosition, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument,
+        RenameInfo, Workspace,
     },
 };
 
@@ -567,8 +568,10 @@ impl OntologyDocument for InternalOfnDocument {
             .collect()
     }
 
-    fn formatted(&self, _options: &FormattingSettings) -> String {
-        self.parsed_document.rope().to_string() // TODO
+    fn formatted(&self, options: &FormattingSettings) -> String {
+        let root = self.parsed_document.tree().root_node();
+        let doc = to_doc(&root, self.rope(), options);
+        doc.pretty(options.ruler_width as usize).to_string()
     }
 
     fn hover(&self, pos: Position) -> Option<HoverResult> {
@@ -657,5 +660,110 @@ impl OntologyDocument for InternalOfnDocument {
 
     fn folding_range(&self) -> Vec<LineRange> {
         self.folds.clone()
+    }
+}
+
+fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'static, ()> {
+    // I do not target 32 systems
+    #[allow(clippy::cast_possible_wrap)]
+    let nest_depth = options.tab_size as isize;
+    let text = node_text(node, rope).to_string();
+    debug!(
+        "to_doc for {text} that is {} at {:?}",
+        node.kind(),
+        node.range()
+    );
+    let mut cursor = node.walk();
+
+    // So if this node as an error child then the translation into RcDoc could exclude that error node.
+    // Therefore, lets not translate it at all.
+    if node.children(&mut cursor).any(|child| child.is_error()) {
+        return RcDoc::text(text);
+    }
+
+    match node.kind() {
+        "ontologyDocument" => {
+            // ontologyDocument: $ => seq(repeat($.prefixDeclaration), $.Ontology),
+
+            let mut cursor = node.walk();
+
+            let prefix_docs = node
+                .children(&mut cursor)
+                .filter(|n| n.kind() == "prefixDeclaration")
+                .map(|n| to_doc(&n, rope, options))
+                .collect_vec();
+
+            let ontology_doc = node
+                .children(&mut cursor)
+                .find(|n| n.kind() == "Ontology")
+                .map_or(RcDoc::nil(), |n| to_doc(&n, rope, options));
+
+            if prefix_docs.is_empty() {
+                ontology_doc
+            } else {
+                RcDoc::intersperse(
+                    [
+                        RcDoc::intersperse(prefix_docs, RcDoc::hardline()),
+                        ontology_doc,
+                    ],
+                    RcDoc::hardline().append(RcDoc::hardline().append(RcDoc::hardline())),
+                )
+            }
+        }
+        "Ontology" => {
+            // Ontology :=
+            //   'Ontology' '(' [ ontologyIRI [ versionIRI ] ]
+            //      directlyImportsDocuments
+            //      ontologyAnnotations
+            //      axioms
+            //   ')'
+
+            let mut cursor = node.walk();
+            let children = node.children(&mut cursor);
+            debug!("node kind ? {:#?}", children.collect_vec());
+
+            let mut cursor = node.walk();
+            let children = node.children(&mut cursor).collect_vec();
+
+            let ontology_iri_doc = children
+                .iter()
+                .find(|n| n.kind() == "ontologyIRI")
+                .map_or(RcDoc::nil(), |n| to_doc(n, rope, options));
+
+            let version_iri_doc = children
+                .iter()
+                .find(|n| n.kind() == "versionIRI")
+                .map_or(RcDoc::nil(), |n| to_doc(n, rope, options));
+
+            RcDoc::intersperse(
+                [
+                    RcDoc::intersperse(
+                        [RcDoc::text("Ontology("), ontology_iri_doc, version_iri_doc],
+                        RcDoc::softline_(),
+                    ),
+                    RcDoc::intersperse(
+                        children
+                            .iter()
+                            .filter(|n| {
+                                n.is_named()
+                                    && n.kind() != "ontologyIRI"
+                                    && n.kind() != "versionIRI"
+                            })
+                            .chunk_by(|n| n.kind())
+                            .into_iter()
+                            .map(|(_, group)| {
+                                RcDoc::intersperse(
+                                    group.map(|n| to_doc(n, rope, options)),
+                                    RcDoc::hardline(),
+                                )
+                            }),
+                        RcDoc::hardline().append(RcDoc::hardline()),
+                    ),
+                    RcDoc::text(")"),
+                ],
+                RcDoc::hardline(),
+            )
+        }
+        _ => RcDoc::text(text), // this applies also to "ERROR" nodes!
     }
 }
