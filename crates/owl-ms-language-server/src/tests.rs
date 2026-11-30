@@ -1501,6 +1501,7 @@ async fn backend_formatting_on_ofn_should_correctly_format() -> error::Result<()
 
         EquivalentClasses(:Developer DataHasValue(:canCode "true"^^xsd:boolean))
         SubClassOf(:Developer :Person)
+        #hi
         
     "#};
 
@@ -1532,6 +1533,8 @@ async fn backend_formatting_on_ofn_should_correctly_format() -> error::Result<()
 
         EquivalentClasses(:Developer DataHasValue(:canCode "true"^^xsd:boolean))
         SubClassOf(:Developer :Person)
+
+        #hi
         )"#};
 
     let tmp_dir = arrange_workspace_folders(|_| vec![]);
@@ -1605,7 +1608,6 @@ async fn backend_formatting_on_ofn_should_correctly_format() -> error::Result<()
     // assert_empty_diagnostics(&service).await; // TODO
     info!("\n{}\n", doc.rope());
     assert_eq!(doc.rope().to_string(), target);
-    panic!();
     Ok(())
 }
 

@@ -751,11 +751,18 @@ fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'stat
                             })
                             .chunk_by(|n| n.kind())
                             .into_iter()
-                            .map(|(_, group)| {
-                                RcDoc::intersperse(
-                                    group.map(|n| to_doc(n, rope, options)),
-                                    RcDoc::hardline(),
-                                )
+                            .map(|(key, mut group)| {
+                                if key == "comment" {
+                                    let first = group.next().expect("at least one elment");
+                                    let last = group.last().unwrap_or(first);
+                                    let text = rope.byte_slice(first.start_byte()..last.end_byte());
+                                    RcDoc::text(text.to_string())
+                                } else {
+                                    RcDoc::intersperse(
+                                        group.map(|n| to_doc(n, rope, options)),
+                                        RcDoc::hardline(),
+                                    )
+                                }
                             }),
                         RcDoc::hardline().append(RcDoc::hardline()),
                     ),
