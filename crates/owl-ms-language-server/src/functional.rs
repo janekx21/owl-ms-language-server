@@ -2,6 +2,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    str::FromStr,
     sync::LazyLock,
 };
 
@@ -598,12 +599,24 @@ impl OntologyDocument for InternalOfnDocument {
             })
     }
 
-    fn rename_range(&self, _pos: Position) -> Option<Range> {
-        None // TODO
+    fn rename_range(&self, pos: Position) -> Option<Range> {
+        self.iri_at(pos).map(|i| *i.range())
     }
 
-    fn rename_info_at(&self, _pos: Position, _new_name: &str) -> Result<Option<RenameInfo>> {
-        Ok(None) // TODO
+    fn rename_info_at(&self, pos: Position, new_name: &str) -> Result<Option<RenameInfo>> {
+        let new_iri = Iri::from_str(new_name)?;
+        Ok(self
+            .iri_at(pos)
+            .and_then(|i| {
+                let new_full_iri = self.abbreviated_iri_to_full_iri(&new_iri)?;
+                Some(RenameInfo::Iri(crate::workspace::IriRenameInfo {
+                    full_iri: i.value().full_iri.clone(),
+                    new_iri: Some(new_full_iri),
+                    frame_type: i.value().frame_type?,
+                    original: new_name.to_string(),
+                }))
+            })
+            .inspect(|i| debug!("{i:?}")))
     }
 
     fn rename_edits(&self, rename_info: &RenameInfo) -> Vec<RangeBox<String>> {
