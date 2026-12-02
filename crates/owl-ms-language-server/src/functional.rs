@@ -13,10 +13,10 @@ use tower_lsp::lsp_types::{DidChangeTextDocumentParams, PositionEncodingKind, Ur
 use tree_sitter_c2rust::{Language, Node, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::{
-    consts::ofn_keyword_hover_info,
+    consts::{ofn_keyword_hover_info, LABEL_IRI, STRING_IRI},
     debugging::timeit,
     error::{Error, Result},
-    iri::{Iri, TryToIri},
+    iri::{Iri, ToIriUnchecked, TryToIri},
     pos::Position,
     queries::{
         first_leaf, get_last_leaf, possible_nodes,
@@ -60,6 +60,7 @@ pub struct InternalOfnDocument {
     imports: Vec<Iri>,
     syntax_errors: Vec<Diagnostic>,
     folds: Vec<LineRange>,
+    annotations: Vec<Annotation>,
 }
 
 impl InternalOfnDocument {
@@ -90,6 +91,7 @@ impl InternalOfnDocument {
         let syntax_errors = gen_syntax_errors(&parsed_document);
         let references = gen_references(&parsed_document, &prefixes);
         let folds = gen_folds(&parsed_document);
+        let annotations = gen_annotations(&parsed_document, &prefixes);
 
         Self {
             id,
@@ -100,6 +102,7 @@ impl InternalOfnDocument {
             imports,
             syntax_errors,
             folds,
+            annotations,
         }
     }
 
@@ -135,6 +138,7 @@ impl InternalOfnDocument {
             syntax_errors: _,
             references: _,
             folds: _,
+            annotations: _,
         } = self;
 
         let changes = changes_from_lsp(params, encoding, parsed_document.rope());
@@ -160,6 +164,7 @@ impl InternalOfnDocument {
         let syntax_errors = gen_syntax_errors(&parsed_document);
         let references = gen_references(&parsed_document, &prefixes);
         let folds = gen_folds(&parsed_document);
+        let annotations = gen_annotations(&parsed_document, &prefixes);
 
         let doc = Self {
             id,
@@ -170,6 +175,7 @@ impl InternalOfnDocument {
             imports,
             syntax_errors,
             folds,
+            annotations,
         };
 
         Ok(doc)
@@ -272,6 +278,39 @@ fn gen_imports(parsed_document: &ParsedDocument) -> Vec<Iri> {
 
 fn gen_syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
     syntax_errors(parsed_document)
+}
+
+fn gen_annotations(
+    parsed_document: &ParsedDocument,
+    prefixes: &HashMap<String, RangeBox<String>>,
+) -> Vec<Annotation> {
+    parsed_document
+        .query(&OFN_ALL_QUERIES.annotations)
+        .into_iter()
+        .filter_map(|m| {
+            let (prop_c, sub_c, lit_c) = m
+                .captures
+                .into_iter()
+                .next_tuple()
+                .expect("matching captures");
+
+            // TODO finish up
+            Some(Annotation {
+                frame_iri: trim_full_iri_rope_slice(sub_c.node.text)
+                    .try_to_iri()
+                    .ok()?
+                    .try_to_full(prefixes)?,
+                iri: trim_full_iri_rope_slice(prop_c.node.text)
+                    .try_to_iri()
+                    .ok()?
+                    .try_to_full(prefixes)?,
+                string_value: lit_c.node.text.to_string(),
+                language: None,
+                datatype: STRING_IRI.to_iri_unchecked(),
+            })
+        })
+        .inspect(|a| debug!("- {a:?}"))
+        .collect()
 }
 
 /// Generate the diagnostics for a single node, walking recursively down to every child and every syntax error within
@@ -431,7 +470,12 @@ impl OntologyDocument for InternalOfnDocument {
             .filter(|d| &d.value().iri == iri)
             .map(|d| FrameInfo {
                 iri: d.value().iri.clone(),
-                annotations: vec![],
+                annotations: self
+                    .annotations
+                    .iter()
+                    .filter(|a| a.frame_iri == d.value().iri)
+                    .cloned()
+                    .collect(),
                 frame_type: d.value().kind,
                 definitions: vec![crate::workspace::Location {
                     uri: self.uri().clone(),
