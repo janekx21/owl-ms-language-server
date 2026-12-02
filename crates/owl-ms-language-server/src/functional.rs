@@ -64,6 +64,7 @@ pub struct InternalOfnDocument {
     syntax_errors: Vec<Diagnostic>,
     folds: Vec<LineRange>,
     annotations: Vec<Annotation>,
+    frame_infos: Vec<FrameInfo>,
 }
 
 impl InternalOfnDocument {
@@ -95,6 +96,7 @@ impl InternalOfnDocument {
         let references = gen_references(&parsed_document, &prefixes);
         let folds = gen_folds(&parsed_document);
         let annotations = gen_annotations(&parsed_document, &prefixes);
+        let frame_infos = gen_frame_infos(&definitions, &annotations, &id.uri);
 
         Self {
             id,
@@ -106,6 +108,7 @@ impl InternalOfnDocument {
             syntax_errors,
             folds,
             annotations,
+            frame_infos,
         }
     }
 
@@ -142,6 +145,7 @@ impl InternalOfnDocument {
             references: _,
             folds: _,
             annotations: _,
+            frame_infos: _,
         } = self;
 
         let changes = changes_from_lsp(params, encoding, parsed_document.rope());
@@ -168,6 +172,7 @@ impl InternalOfnDocument {
         let references = gen_references(&parsed_document, &prefixes);
         let folds = gen_folds(&parsed_document);
         let annotations = gen_annotations(&parsed_document, &prefixes);
+        let frame_infos = gen_frame_infos(&definitions, &annotations, &id.uri);
 
         let doc = Self {
             id,
@@ -179,6 +184,7 @@ impl InternalOfnDocument {
             syntax_errors,
             folds,
             annotations,
+            frame_infos,
         };
 
         Ok(doc)
@@ -335,6 +341,36 @@ fn gen_annotations(
         .collect()
 }
 
+fn gen_frame_infos(
+    definitions: &[RangeBox<IriDefinition>],
+    annotations: &[Annotation],
+    self_uri: &Url,
+) -> Vec<FrameInfo> {
+    definitions
+        .iter()
+        .map(|d| FrameInfo {
+            iri: d.value().iri.clone(),
+            annotations: annotations
+                .iter()
+                .filter(|a| a.frame_iri == d.value().iri)
+                .cloned()
+                .collect(),
+            frame_type: d.value().kind,
+            definitions: vec![crate::workspace::Location {
+                uri: self_uri.clone(),
+                range: *d.range(),
+            }],
+        })
+        .into_group_map_by(|f| (f.iri.clone(), f.frame_type))
+        .into_iter()
+        .map(|(_, fis)| {
+            fis.into_iter()
+                .tree_reduce(FrameInfo::merge)
+                .expect("at least one element")
+        })
+        .collect()
+}
+
 fn trim_quoted_string(rc: RopeSlice) -> String {
     if let Some(slice) = rc.as_str() {
         // This does not need to allocate twice
@@ -479,20 +515,7 @@ impl OntologyDocument for InternalOfnDocument {
     }
 
     fn frame_infos(&self) -> Vec<&FrameInfo> {
-        // self.definitions
-        //     .iter()
-        //     .map(|d| FrameInfo {
-        //         iri: d.value().iri.clone(),
-        //         annotations: vec![],
-        //         frame_type: d.value().kind,
-        //         definitions: vec![crate::workspace::Location {
-        //             uri: self.uri().clone(),
-        //             range: *d.range(),
-        //         }],
-        //     })
-        //     // .tree_reduce(FrameInfo::merge)
-        //     .collect()
-        vec![]
+        self.frame_infos.iter().collect()
     }
 
     fn find_frame_info(&self, iri: &Iri) -> Option<FrameInfo> {
