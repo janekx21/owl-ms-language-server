@@ -161,6 +161,7 @@ pub struct OfnAllQueries {
     pub definition: Query,
     pub import: Query,
     pub folds: Query,
+    pub annotations: Query,
 }
 
 // All queries are in one struct for easy testing. Invalid ones are detected by unit tests.
@@ -194,6 +195,18 @@ pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| OfnAllQue
     .expect("valid query"),
     import: Query::new(&LANGUAGE_OFN, "(Import (IRI)@iri)").expect("valid query"),
     folds: Query::new(&LANGUAGE_OFN, tree_sitter_owl_fn::FOLDS_QUERY).expect("valid query"),
+
+    // AnnotationAssertion(rdfs:label pizza:American "American"@en)
+    annotations: Query::new(
+        &LANGUAGE_OFN,
+        "
+        (AnnotationAssertion
+            (AnnotationProperty (IRI)@property_iri)
+            (AnnotationSubject (IRI)@subject_iri)
+            (AnnotationValue (Literal)@value_literal))
+    ",
+    )
+    .expect("valid query"),
 });
 
 pub struct TtlAllQueries {
