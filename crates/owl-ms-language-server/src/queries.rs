@@ -165,20 +165,21 @@ pub struct OfnAllQueries {
 }
 
 // All queries are in one struct for easy testing. Invalid ones are detected by unit tests.
-pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| OfnAllQueries {
-    iri_query_all: Query::new(&LANGUAGE_OFN, "(IRI)@iri").expect("valid query"),
-    prefix: Query::new(
-        &LANGUAGE_OFN,
-        "
+pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| {
+    OfnAllQueries {
+        iri_query_all: Query::new(&LANGUAGE_OFN, "(IRI)@iri").expect("valid query"),
+        prefix: Query::new(
+            &LANGUAGE_OFN,
+            "
         (prefixDeclaration
             (prefixName)@prefix_name
             (fullIRI)@full_iri
         )",
-    )
-    .expect("valid query"),
-    definition: Query::new(
-        &LANGUAGE_OFN,
-        "
+        )
+        .expect("valid query"),
+        definition: Query::new(
+            &LANGUAGE_OFN,
+            "
         (Declaration
             (Entity
                 [
@@ -191,22 +192,35 @@ pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| OfnAllQue
                 ]
             )
         )",
-    )
-    .expect("valid query"),
-    import: Query::new(&LANGUAGE_OFN, "(Import (IRI)@iri)").expect("valid query"),
-    folds: Query::new(&LANGUAGE_OFN, tree_sitter_owl_fn::FOLDS_QUERY).expect("valid query"),
+        )
+        .expect("valid query"),
+        import: Query::new(&LANGUAGE_OFN, "(Import (IRI)@iri)").expect("valid query"),
+        folds: Query::new(&LANGUAGE_OFN, tree_sitter_owl_fn::FOLDS_QUERY).expect("valid query"),
 
-    // AnnotationAssertion(rdfs:label pizza:American "American"@en)
-    annotations: Query::new(
-        &LANGUAGE_OFN,
-        "
-        (AnnotationAssertion
-            (AnnotationProperty (IRI)@property_iri)
-            (AnnotationSubject (IRI)@subject_iri)
-            (AnnotationValue (Literal)@value_literal))
+        // AnnotationAssertion(rdfs:label pizza:American "American"@en)
+        annotations: Query::new(
+            &LANGUAGE_OFN,
+            "
+            (AnnotationAssertion
+                (AnnotationProperty (IRI)@property_iri)
+                (AnnotationSubject (IRI)@subject_iri)
+                (AnnotationValue (Literal [
+                    (stringLiteralNoLanguage
+                        (quotedString)@value_string)
+
+                    (stringLiteralWithLanguage
+                        (quotedString)@value_string
+                        (languageTag)@language_tag)
+
+                    (typedLiteral
+                        (lexicalForm (quotedString)@value_string)
+                        (Datatype (IRI)@datatype_iri))
+                ]))
+            )
     ",
-    )
-    .expect("valid query"),
+        )
+        .expect("valid query"),
+    }
 });
 
 pub struct TtlAllQueries {

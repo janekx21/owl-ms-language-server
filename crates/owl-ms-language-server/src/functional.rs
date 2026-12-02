@@ -6,14 +6,15 @@ use std::{
 };
 
 use itertools::Itertools;
+use language::Language;
 use log::{debug, trace};
 use pretty::RcDoc;
-use ropey::Rope;
+use ropey::{Rope, RopeSlice};
 use tower_lsp::lsp_types::{DidChangeTextDocumentParams, PositionEncodingKind, Url};
-use tree_sitter_c2rust::{Language, Node, Parser, Query, QueryCursor, StreamingIterator};
+use tree_sitter_c2rust::{Node, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::{
-    consts::{ofn_keyword_hover_info, LABEL_IRI, STRING_IRI},
+    consts::{ofn_keyword_hover_info, STRING_IRI},
     debugging::timeit,
     error::{Error, Result},
     iri::{Iri, ToIriUnchecked, TryToIri},
@@ -26,14 +27,15 @@ use crate::{
     range::{LineRange, Range, RangeBox},
     rope_provider::RopeProvider,
     workspace::{
-        changes_from_lsp, node_text, trim_full_iri_rope_slice, Annotation, Diagnostic,
-        DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType, Highlights,
-        HoverResult, IriAtPosition, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument,
-        RenameInfo, Workspace,
+        capture_by_name, changes_from_lsp, node_text, trim_full_iri_rope_slice, Annotation,
+        Diagnostic, DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType,
+        Highlights, HoverResult, IriAtPosition, IriDefinition, KeywordAction, OntologyDocument,
+        ParsedDocument, RenameInfo, Workspace,
     },
 };
 
-pub static LANGUAGE_OFN: LazyLock<Language> = LazyLock::new(|| tree_sitter_owl_fn::LANGUAGE.into());
+pub static LANGUAGE_OFN: LazyLock<tree_sitter_c2rust::Language> =
+    LazyLock::new(|| tree_sitter_owl_fn::LANGUAGE.into());
 
 thread_local! {
     static OFN_PARSER: LazyLock<RefCell<Parser>> = LazyLock::new(|| {
@@ -288,13 +290,32 @@ fn gen_annotations(
         .query(&OFN_ALL_QUERIES.annotations)
         .into_iter()
         .filter_map(|m| {
-            let (prop_c, sub_c, lit_c) = m
-                .captures
-                .into_iter()
-                .next_tuple()
-                .expect("matching captures");
+            let prop_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "property_iri")
+                .expect("valid capture");
 
-            // TODO finish up
+            let sub_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "subject_iri")
+                .expect("valid capture");
+
+            let val_s_c =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "value_string")
+                    .expect("valid capture");
+
+            let language =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "language_tag")
+                    .and_then(|lt_c| {
+                        Language::try_from(lt_c.node.text.to_string().trim_start_matches('@')).ok()
+                    });
+
+            let datatype =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "datatype_iri")
+                    .and_then(|datatype_iri_c| {
+                        trim_full_iri_rope_slice(datatype_iri_c.node.text)
+                            .try_to_iri()
+                            .ok()?
+                            .try_to_full(prefixes)
+                    })
+                    .unwrap_or(STRING_IRI.to_iri_unchecked());
+
             Some(Annotation {
                 frame_iri: trim_full_iri_rope_slice(sub_c.node.text)
                     .try_to_iri()
@@ -304,13 +325,22 @@ fn gen_annotations(
                     .try_to_iri()
                     .ok()?
                     .try_to_full(prefixes)?,
-                string_value: lit_c.node.text.to_string(),
-                language: None,
-                datatype: STRING_IRI.to_iri_unchecked(),
+                string_value: trim_quoted_string(val_s_c.node.text),
+                language,
+                datatype,
             })
         })
         .inspect(|a| debug!("- {a:?}"))
         .collect()
+}
+
+fn trim_quoted_string(rc: RopeSlice) -> String {
+    if let Some(slice) = rc.as_str() {
+        // This does not need to allocate twice
+        slice.trim_matches('"').to_string()
+    } else {
+        rc.to_string().trim_matches('"').to_string()
+    }
 }
 
 /// Generate the diagnostics for a single node, walking recursively down to every child and every syntax error within
