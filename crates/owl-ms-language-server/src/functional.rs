@@ -30,8 +30,8 @@ use crate::{
     workspace::{
         capture_by_name, changes_from_lsp, node_text, trim_full_iri_rope_slice, Annotation,
         Diagnostic, DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType,
-        Highlights, HoverResult, IriAtPosition, IriDefinition, KeywordAction, OntologyDocument,
-        ParsedDocument, RenameInfo, Workspace,
+        Highlights, HoverResult, IriAtPosition, IriCompletion, IriDefinition, KeywordAction,
+        OntologyDocument, ParsedDocument, RenameInfo, Workspace,
     },
 };
 
@@ -752,12 +752,42 @@ impl OntologyDocument for InternalOfnDocument {
         vec![] // TODO
     }
 
-    fn get_iri_completions_at(
-        &self,
-        _pos: Position,
-        _workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)> {
-        vec![] // TODO
+    fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion> {
+        let pos_one_left = pos.moved_left(1, self.rope());
+        let node = self
+            .parsed_document
+            .tree()
+            .root_node()
+            .named_descendant_for_point_range(pos_one_left.into(), pos_one_left.into())
+            .expect("The pos to be in at least one node");
+
+        let partial_text = node_text(&node, self.rope()).to_string();
+
+        debug!("get iri completions, partial text: {partial_text:?}, node: {node:?}");
+        if node.kind() == "abbreviatedIRI" {
+            workspace
+                .search_frame(partial_text.trim_start_matches(':'))
+                .into_iter()
+                .unique_by(|(_, iri, _)| iri.clone())
+                .sorted_unstable_by_key(|(v, _, _)| v.clone())
+                .filter_map(|(full, maybe_full_iri, frame)| {
+                    debug!("- Found canidate: {full:?}");
+                    let iri = self.full_iri_to_shorter_iri(&maybe_full_iri);
+                    if iri == partial_text {
+                        None
+                    } else {
+                        Some(IriCompletion {
+                            label: frame.label(workspace).unwrap_or(full),
+                            details: frame.info_display(workspace),
+                            edit: RangeBox::new(iri, node.range().into()),
+                            deprecated: frame.is_deprecated(),
+                        })
+                    }
+                })
+                .collect_vec()
+        } else {
+            Vec::new()
+        }
     }
 
     fn statistic(&self) -> String {

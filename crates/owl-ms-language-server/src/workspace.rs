@@ -211,11 +211,7 @@ pub trait OntologyDocument {
     /// A keyword completion
     fn get_keyword_competions_at(&self, pos: Position) -> Vec<String>;
     /// An IRI completion at a position
-    fn get_iri_completions_at(
-        &self,
-        pos: Position,
-        workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)>; // TODO can this be done in another way???
+    fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion>; // TODO can this be done in another way???
 
     /// Searches for a declared IRI
     fn find_iri_references(&self, full_iri: &Iri, include_declaration: bool) -> Vec<Range> {
@@ -254,6 +250,14 @@ pub trait OntologyDocument {
     fn statistic(&self) -> String;
 
     fn folding_range(&self) -> Vec<LineRange>;
+}
+
+#[derive(Debug)]
+pub struct IriCompletion {
+    pub label: String,
+    pub details: String,
+    pub edit: RangeBox<String>,
+    pub deprecated: bool,
 }
 
 pub(crate) enum HoverResult {

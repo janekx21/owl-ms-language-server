@@ -48,7 +48,7 @@ use crate::web::HttpClient;
 use crate::workspace::{
     cache_used, inlay_hint as document_inlay_hint, publish_lsp_diagnostics,
     reachable_docs_recursive, Document, DocumentReference, FormattingSettings, FrameType,
-    Highlights, HoverResult, InternalDocument, IriAtPosition, KeywordAction, Lang,
+    Highlights, HoverResult, InternalDocument, IriAtPosition, IriCompletion, KeywordAction, Lang,
     OntologyDocument,
 };
 
@@ -797,25 +797,36 @@ impl LanguageServer for Backend {
             ..Default::default()
         });
 
-        let iri_completion_items =
-            iri_completions
-                .into_iter()
-                .map(|(label, details, insert_text, deprecated)| {
-                    CompletionItem {
-                        label,
-                        kind: Some(CompletionItemKind::REFERENCE),
-                        detail: Some(details),
-                        insert_text: Some(insert_text),
-                        deprecated: Some(deprecated),
-                        tags: if deprecated {
-                            Some(vec![CompletionItemTag::DEPRECATED])
-                        } else {
-                            Some(vec![])
-                        },
-                        // TODO #29 add details from the frame
-                        ..Default::default()
-                    }
-                });
+        let iri_completion_items = iri_completions.into_iter().map(
+            |IriCompletion {
+                 label,
+                 details,
+                 edit,
+                 deprecated,
+             }| {
+                CompletionItem {
+                    label,
+                    kind: Some(CompletionItemKind::REFERENCE),
+                    detail: Some(details),
+                    insert_text: Some(edit.value().clone()),
+                    text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                        range: edit
+                            .range()
+                            .into_lsp(doc.rope(), self.encoding())
+                            .expect("valid edit range"),
+                        new_text: edit.value().clone(),
+                    })),
+                    deprecated: Some(deprecated),
+                    tags: if deprecated {
+                        Some(vec![CompletionItemTag::DEPRECATED])
+                    } else {
+                        Some(vec![])
+                    },
+                    // TODO #29 add details from the frame
+                    ..Default::default()
+                }
+            },
+        );
 
         let items: Vec<CompletionItem> = iri_completion_items
             .chain(keywords_completion_items)

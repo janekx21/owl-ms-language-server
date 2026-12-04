@@ -22,7 +22,8 @@ use crate::{
     workspace::{
         changes_from_lsp, trim_full_iri_rope_slice, Annotation, Diagnostic, DocumentId,
         FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult, IriAtPosition,
-        IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo, Workspace,
+        IriCompletion, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo,
+        Workspace,
     },
 };
 
@@ -377,11 +378,7 @@ impl OntologyDocument for InternalTtlDocument {
         vec![] // TODO
     }
 
-    fn get_iri_completions_at(
-        &self,
-        _pos: Position,
-        _workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)> {
+    fn get_iri_completions_at(&self, _pos: Position, _workspace: &Workspace) -> Vec<IriCompletion> {
         vec![] // TODO
     }
 

@@ -1,5 +1,6 @@
 use crate::consts::{
-    child_keywords_for_kind, omn_keyword_hover_info, DECIMAL_IRI, FLOAT_IRI, INTEGER_IRI, STRING_IRI,
+    child_keywords_for_kind, omn_keyword_hover_info, DECIMAL_IRI, FLOAT_IRI, INTEGER_IRI,
+    STRING_IRI,
 };
 use crate::error::{Error, Result, ResultIterator};
 use crate::iri::{Iri, ToIriUnchecked, TryToIri};
@@ -14,8 +15,8 @@ use crate::workspace::{
     iri_to_onology_iri, node_text, post_change_ranges, retain_vec_rb, retain_vec_rb_on_remove,
     trim_full_iri_rope_slice, trim_string_value, word_before_character, Annotation, Diagnostic,
     DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult,
-    IriAtPosition, IriDefinition, IriRenameInfo, KeywordAction, Location, OntologyDocument,
-    OntologyId, ParsedDocument, RenameInfo, UnwrappedQueryMatch, Workspace,
+    IriAtPosition, IriCompletion, IriDefinition, IriRenameInfo, KeywordAction, Location,
+    OntologyDocument, OntologyId, ParsedDocument, RenameInfo, UnwrappedQueryMatch, Workspace,
 };
 use crate::{
     debugging::timeit, queries::OMN_ALL_QUERIES, range::Range, rope_provider::RopeProvider,
@@ -583,11 +584,7 @@ impl OntologyDocument for InternalOmnDocument {
             .collect_vec()
     }
 
-    fn get_iri_completions_at(
-        &self,
-        pos: Position,
-        workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)> {
+    fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion> {
         let pos_one_left = pos.moved_left(1, self.rope());
         let node = self
             .tree()
@@ -609,12 +606,12 @@ impl OntologyDocument for InternalOmnDocument {
                     if iri == partial_text {
                         None
                     } else {
-                        Some((
-                            frame.label(workspace).unwrap_or(full),
-                            frame.info_display(workspace),
-                            iri,
-                            frame.is_deprecated(),
-                        ))
+                        Some(IriCompletion {
+                            label: frame.label(workspace).unwrap_or(full),
+                            details: frame.info_display(workspace),
+                            edit: RangeBox::new(iri, node.range().into()),
+                            deprecated: frame.is_deprecated(),
+                        })
                     }
                 })
                 .collect_vec()
