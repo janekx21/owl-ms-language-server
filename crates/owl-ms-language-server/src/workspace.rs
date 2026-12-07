@@ -276,7 +276,7 @@ pub struct IriAtPosition {
 #[derive(Debug)]
 pub enum RenameInfo {
     Iri(IriRenameInfo),
-    Prefix(String, String),
+    Prefix(String, String), // old (without :) and new prefix (without :)
 }
 
 #[derive(Debug)]

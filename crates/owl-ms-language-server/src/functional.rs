@@ -57,6 +57,7 @@ thread_local! {
 pub struct InternalOfnDocument {
     id: DocumentId,
     parsed_document: ParsedDocument,
+    /// range is the prefix name (with :) not the whole prefix like in omn
     prefixes: HashMap<String, RangeBox<String>>,
     definitions: Vec<RangeBox<IriDefinition>>,
     references: Vec<RangeBox<Iri>>,
@@ -189,6 +190,14 @@ impl InternalOfnDocument {
 
         Ok(doc)
     }
+
+    fn prefix_at(&self, pos: Position) -> Option<(&String, &RangeBox<String>)> {
+        self.prefixes.iter().find(|(_, v)| v.range().contains(pos))
+    }
+
+    fn prefix_name_trim_colon(&self, v: &RangeBox<String>) -> Range {
+        Range::new(v.range().start, v.range().end.moved_left(1, self.rope()))
+    }
 }
 
 fn gen_folds(parsed_document: &ParsedDocument) -> Vec<LineRange> {
@@ -241,7 +250,7 @@ fn gen_prefixes(parsed_document: &ParsedDocument) -> HashMap<String, RangeBox<St
 
         let iri = trim_full_iri_rope_slice(full_iri_c.node.text).to_string();
         // TODO range is zero!
-        prefixes.insert(name, RangeBox::new(iri, Range::ZERO));
+        prefixes.insert(name, RangeBox::new(iri, prefix_name_c.node.range));
     }
     prefixes
 }
@@ -623,14 +632,17 @@ impl OntologyDocument for InternalOfnDocument {
     }
 
     fn rename_range(&self, pos: Position) -> Option<Range> {
-        self.iri_at(pos).map(|i| *i.range())
+        self.iri_at(pos).map(|i| *i.range()).or_else(|| {
+            self.prefix_at(pos)
+                .map(|(_, v)| self.prefix_name_trim_colon(v))
+        })
     }
 
     fn rename_info_at(&self, pos: Position, new_name: &str) -> Result<Option<RenameInfo>> {
-        let new_iri = Iri::from_str(new_name)?;
         Ok(self
             .iri_at(pos)
             .and_then(|i| {
+                let new_iri = Iri::from_str(new_name).ok()?;
                 let new_full_iri = self.abbreviated_iri_to_full_iri(&new_iri)?;
                 Some(RenameInfo::Iri(crate::workspace::IriRenameInfo {
                     full_iri: i.value().full_iri.clone(),
@@ -638,6 +650,10 @@ impl OntologyDocument for InternalOfnDocument {
                     frame_type: i.value().frame_type?,
                     original: new_name.to_string(),
                 }))
+            })
+            .or_else(|| {
+                self.prefix_at(pos)
+                    .map(|(k, _)| RenameInfo::Prefix(k.clone(), new_name.to_string()))
             })
             .inspect(|i| debug!("{i:?}")))
     }
@@ -661,7 +677,34 @@ impl OntologyDocument for InternalOfnDocument {
                     }
                 })
                 .collect(),
-            RenameInfo::Prefix(_, _) => vec![], // TODO
+            RenameInfo::Prefix(old_prefix, new_prefix) => {
+                if self.prefixes.contains_key(new_prefix) && old_prefix != new_prefix {
+                    // this is a conflict, lets not rename anything!
+                    return vec![];
+                }
+                if let Some(p) = self.prefixes.get(old_prefix) {
+                    let name_range = *p.range();
+
+                    let mut edits = vec![RangeBox::new(format!("{new_prefix}:"), name_range)];
+                    for iri in self.references() {
+                        if let Some(postfix) = iri.value().strip_prefix(p.value()) {
+                            if !postfix.contains('/') && !postfix.contains('#') {
+                                edits.push(RangeBox::new(
+                                    if new_prefix.is_empty() {
+                                        postfix.into()
+                                    } else {
+                                        format!("{new_prefix}:{postfix}")
+                                    },
+                                    *iri.range(),
+                                ));
+                            }
+                        }
+                    }
+                    edits
+                } else {
+                    vec![]
+                }
+            }
         }
     }
 
@@ -889,9 +932,17 @@ fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'stat
                                     && n.kind() != "ontologyIRI"
                                     && n.kind() != "versionIRI"
                             })
-                            .chunk_by(|n| n.kind())
+                            .chunk_by(|n| {
+                                if n.kind() == "Axiom" {
+                                    n.child(0).expect("axiom has exacly one child").kind()
+                                    // TODO what you could also do is then also spererate different kinds of declarations for example
+                                } else {
+                                    n.kind()
+                                }
+                            })
                             .into_iter()
                             .map(|(key, mut group)| {
+                                debug!("new chunk of kind {key}");
                                 if key == "comment" {
                                     let first = group.next().expect("at least one elment");
                                     let last = group.last().unwrap_or(first);
