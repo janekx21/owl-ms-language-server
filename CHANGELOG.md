@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.0...v1.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* [#249](https://github.com/janekx21/owl-ms-language-server/issues/249) change turtle version & release the two new crates ([#250](https://github.com/janekx21/owl-ms-language-server/issues/250)) ([329a5f8](https://github.com/janekx21/owl-ms-language-server/commit/329a5f8b08e7c8673b94cd1a41e93a5bf8f4f14d))
+
 ## [1.5.0](https://github.com/janekx21/owl-ms-language-server/compare/v1.4.0...v1.5.0) (2026-11-19)
 
 
