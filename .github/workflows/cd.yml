@@ -140,8 +140,5 @@ jobs:
         rustup update --no-self-update stable
         rustup default stable
 
-    - name: Publish tree-sitter-owl-ms
-      run: cargo publish --token ${{ secrets.CARGO_REGISTRY_TOKEN }} -p tree-sitter-owl-ms
-
-    - name: Publish owl-ms-language-server
-      run: cargo publish --token ${{ secrets.CARGO_REGISTRY_TOKEN }} -p owl-ms-language-server
+    - name: Publish all crates
+      run: cargo publish
