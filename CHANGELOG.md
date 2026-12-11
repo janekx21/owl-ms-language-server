@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.1...v1.5.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* [#249](https://github.com/janekx21/owl-ms-language-server/issues/249) remove pre publish compile ([c7d1986](https://github.com/janekx21/owl-ms-language-server/commit/c7d1986e849ee14e52d8c297908ae478edf8ffff))
+
 ## [1.5.1](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.0...v1.5.1) (2026-12-11)
 
 
