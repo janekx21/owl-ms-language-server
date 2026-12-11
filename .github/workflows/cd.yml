@@ -22,7 +22,7 @@ jobs:
           target: aarch64-apple-darwin
           code-target: darwin-arm64
 
-    name: Build (${{ matrix.target }})
+    name: Build LS (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
 
     outputs:
@@ -43,16 +43,7 @@ jobs:
       with:
         packages: musl-tools # provides musl-gcc
         version: 1.0
-
-    - name: Setup Node
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22.x'
         
-    - name: Install Node Dependencies
-      working-directory: editors/code
-      run: npm ci
-
     - name: Cargo Build
       run: cargo build --release --target ${{ matrix.target }}
 
@@ -95,6 +86,10 @@ jobs:
       with:
         node-version: '22.x'
 
+    - name: Install Node Dependencies
+      working-directory: editors/code
+      run: npm ci
+
     - name: Publish on OVSX
       working-directory: editors/code
       run: npx ovsx publish --pat ${{ secrets.PAT_OVSX }} --target ${{ matrix.target }}
@@ -122,6 +117,10 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '22.x'
+
+    - name: Install Node Dependencies
+      working-directory: editors/code
+      run: npm ci
 
     - name: Publish on VSCE
       working-directory: editors/code
