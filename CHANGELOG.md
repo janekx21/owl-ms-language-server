@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.2...v1.5.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* revert pre publish compile & add install in cd.yml ([a7c1a6d](https://github.com/janekx21/owl-ms-language-server/commit/a7c1a6ddd478bf7e8b5f8c84964c2211a516f16a))
+
 ## [1.5.2](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.1...v1.5.2) (2026-12-11)
 
 
