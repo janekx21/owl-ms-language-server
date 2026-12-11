@@ -21,18 +21,20 @@ use crate::{
     iri::{Iri, ToIriUnchecked, TryToIri},
     pos::Position,
     queries::{
-        first_leaf, get_last_leaf, possible_nodes,
+        self, first_leaf, get_last_leaf, possible_nodes,
         treesitter_highlight_capture_into_semantic_token_type_index, OFN_ALL_QUERIES,
         OFN_NODE_TYPES,
     },
     range::{LineRange, Range, RangeBox},
     rope_provider::RopeProvider,
     workspace::{
-        capture_by_name, changes_from_lsp, node_text, trim_full_iri_rope_slice, Annotation,
-        Diagnostic, DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType,
-        Highlights, HoverResult, IriAtPosition, IriCompletion, IriDefinition, KeywordAction,
-        OntologyDocument, ParsedDocument, RenameInfo, Workspace,
+        capture_by_name, changes_from_lsp, node_text, trim_full_iri_rope_slice,
+        word_before_character, Annotation, Diagnostic, DiagnosticKind, DocumentId,
+        FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult, IriAtPosition,
+        IriCompletion, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo,
+        Workspace,
     },
+    USizeextra,
 };
 
 pub static LANGUAGE_OFN: LazyLock<tree_sitter_c2rust::Language> =
@@ -791,8 +793,84 @@ impl OntologyDocument for InternalOfnDocument {
             .collect()
     }
 
-    fn get_keyword_competions_at(&self, _pos: Position) -> Vec<String> {
-        vec![] // TODO
+    fn get_keyword_competions_at(&self, pos: Position) -> Vec<String> {
+        /// Returns the position of the last non-whitespace char before `pos`.
+        /// If there is none (start of document), returns the start position.
+        fn skip_whitespace_left(mut pos: Position, rope: &Rope) -> Position {
+            loop {
+                let prev = pos.moved_left(1, rope);
+                if prev == pos {
+                    return pos; // start of document, can't move further
+                }
+                match rope.get_char(prev.char_index(rope)) {
+                    Some(c) if c.is_whitespace() => pos = prev,
+                    _ => return prev, // non-whitespace (or oob): this is the last char of the previous token
+                }
+            }
+        }
+
+        let line = self
+            .rope()
+            .get_line(pos.line() as usize)
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let partial = word_before_character(pos.character_byte() as usize, &line);
+
+        // look at the char just before the word, skipping whitespace
+        let anchor = pos.moved_left(partial.chars().count().to_u32(), self.rope());
+        let left = skip_whitespace_left(anchor, self.rope()); // no extra moved_left
+
+        let root = self.parsed_document.tree().root_node();
+        let mut node = root
+            .descendant_for_point_range(left.into(), left.into())
+            .expect("pos in a node");
+
+        // descend to the last leaf that ends at/before the anchor
+        // (ERROR nodes have children for the tokens that did parse)
+        while let Some(child) = node
+            .children(&mut node.walk())
+            .filter(|c| c.end_position() <= anchor.into())
+            .last()
+        {
+            node = child;
+        }
+
+        // if node.kind() == ")" {
+        //     if let Some(parent) = node.parent() {
+        //         if !parent.is_error() {
+        //             // the axiom/expression this paren closes: use goto-based state
+        //             node = parent;
+
+        //             // Lets try one parent up when the next parse state is invalid
+        //             if node.next_parse_state() == u16::MAX {
+        //                 node = node.parent().unwrap_or(node);
+        //             }
+        //         }
+        //     }
+        // }
+
+        debug!("left: {left}, node: {node:#?}");
+
+        let state = node.next_parse_state();
+        debug!(
+            "anchor node: {:?}, parent: {:?}, state: {state}",
+            node.kind(),
+            node.parent().map(|p| p.kind())
+        );
+        let mut lei = LANGUAGE_OFN
+            .lookahead_iterator(state)
+            .or_else(|| {
+                debug!("fallback to sate 1");
+                LANGUAGE_OFN.lookahead_iterator(1)
+            })
+            .expect("valid state");
+
+        lei.iter_names()
+            .inspect(|n| debug!("- LEI name: {n}"))
+            .map(std::string::ToString::to_string)
+            .inspect(|n| debug!("- Keyword: {n}"))
+            .filter(|kw| kw.starts_with(&partial))
+            .collect_vec()
     }
 
     fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion> {
