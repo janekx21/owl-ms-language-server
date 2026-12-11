@@ -21,9 +21,9 @@ use crate::{
     iri::{Iri, ToIriUnchecked, TryToIri},
     pos::Position,
     queries::{
-        self, first_leaf, get_last_leaf, possible_nodes,
+        first_leaf, get_last_leaf, possible_nodes,
         treesitter_highlight_capture_into_semantic_token_type_index, OFN_ALL_QUERIES,
-        OFN_NODE_TYPES,
+        OFN_KEYWORDS_MAP, OFN_NODE_TYPES,
     },
     range::{LineRange, Range, RangeBox},
     rope_provider::RopeProvider,
@@ -373,8 +373,8 @@ fn gen_frame_infos(
             }],
         })
         .into_group_map_by(|f| (f.iri.clone(), f.frame_type))
-        .into_iter()
-        .map(|(_, fis)| {
+        .into_values()
+        .map(|fis| {
             fis.into_iter()
                 .tree_reduce(FrameInfo::merge)
                 .expect("at least one element")
@@ -809,11 +809,14 @@ impl OntologyDocument for InternalOfnDocument {
             }
         }
 
+        debug!("rope:\n{}\n{}", self.parsed_document.rope(), pos);
+
         let line = self
             .rope()
             .get_line(pos.line() as usize)
             .map(|s| s.to_string())
             .unwrap_or_default();
+        debug!("line: {line:?}");
         let partial = word_before_character(pos.character_byte() as usize, &line);
 
         // look at the char just before the word, skipping whitespace
@@ -867,9 +870,11 @@ impl OntologyDocument for InternalOfnDocument {
 
         lei.iter_names()
             .inspect(|n| debug!("- LEI name: {n}"))
-            .map(std::string::ToString::to_string)
+            .filter_map(|x| OFN_KEYWORDS_MAP.get(x))
+            .cloned()
             .inspect(|n| debug!("- Keyword: {n}"))
             .filter(|kw| kw.starts_with(&partial))
+            .unique()
             .collect_vec()
     }
 
@@ -927,7 +932,6 @@ impl OntologyDocument for InternalOfnDocument {
 fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'static, ()> {
     // I do not target 32 systems
     #[allow(clippy::cast_possible_wrap)]
-    let nest_depth = options.tab_size as isize;
     let text = node_text(node, rope).to_string();
     debug!(
         "to_doc for {text} that is {} at {:?}",
@@ -998,10 +1002,14 @@ fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'stat
 
             RcDoc::intersperse(
                 [
-                    RcDoc::intersperse(
-                        [RcDoc::text("Ontology("), ontology_iri_doc, version_iri_doc],
+                    RcDoc::concat([
+                        RcDoc::text("Ontology("),
                         RcDoc::softline_(),
-                    ),
+                        ontology_iri_doc,
+                        RcDoc::softline(),
+                        version_iri_doc,
+                    ])
+                    .nest(options.tab_size as isize),
                     RcDoc::intersperse(
                         children
                             .iter()
@@ -1041,5 +1049,83 @@ fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'stat
             )
         }
         _ => RcDoc::text(text), // this applies also to "ERROR" nodes!
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    use super::*;
+    use indoc::indoc;
+    use test_log::{self, test};
+
+    #[test]
+    fn keyword_completion_class_assertion() {
+        keyword_completion_helper(
+            &indoc! {"
+                Ontology(
+                    Cla#cursor#
+                )
+            "},
+            &["ClassAssertion"],
+        );
+    }
+
+    #[test]
+    fn keyword_completion_declaration() {
+        keyword_completion_helper(
+            &indoc! {"
+                Ontology(
+                    Dec#cursor#
+                )
+            "},
+            &["Declaration"],
+        );
+    }
+
+    #[test]
+    fn keyword_completion_ontology() {
+        keyword_completion_helper(
+            &indoc! {"
+                Ont#cursor#
+            "},
+            &["Ontology"],
+        );
+    }
+
+    #[test]
+    fn keyword_completion_prefix() {
+        keyword_completion_helper(
+            &indoc! {"
+                Pref#cursor#
+            "},
+            &["Prefix"],
+        );
+    }
+
+    #[test]
+    fn keyword_completion_class() {
+        keyword_completion_helper(
+            &indoc! {"
+                Ontology(
+                    Declaration( Cla#cursor#
+                )
+            "},
+            &["Class"],
+        );
+    }
+
+    fn keyword_completion_helper(ont: &str, keywords: &[&str]) {
+        // Arrange
+        let cursor = ont.find("#cursor#").unwrap();
+        let ont = ont.replace("#cursor#", "");
+        let doc = InternalOfnDocument::new(Url::parse("file:///foo.ofn").unwrap(), 0, ont);
+        let cursor = Position::new_from_byte_index(doc.rope(), cursor);
+
+        // Act
+        let completions = doc.get_keyword_competions_at(cursor);
+
+        // Assert
+        assert_eq!(completions, keywords);
     }
 }

@@ -173,29 +173,28 @@ pub static OFN_GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
 pub static OFN_KEYWORDS_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     OFN_GRAMMAR
         .rules
-        .iter()
-        .flat_map(|(rule_name, rule)| {
-            match rule {
-                Rule::Seq { members } => members
-                    .iter()
-                    .filter_map(|x| match x {
-                        Rule::String { value } => Some((value.clone(), value.clone())),
-                        _ => None,
-                    })
-                    .collect(),
-                _ => vec![],
-            }
-
-            //  match item {
-            // // TODO!!!!!!!!! this does not work here
-            // (rule_name, Rule::String { value }) => Some((rule_name.clone(), value.clone())),
-            // _ => None,
+        .values()
+        .flat_map(extract_keywords)
+        .filter(|x| {
+            x.len() > 1
+                && x.chars().all(char::is_alphabetic)
+                && x.chars().next().is_some_and(char::is_uppercase)
         })
-        .filter(|(_, y)| y.len() > 1 && y.chars().all(char::is_alphabetic))
         .unique()
-        .inspect(|(x, y)| debug!("keyword - {x} - {y}"))
+        .inspect(|x| debug!("keyword - {x}"))
+        .map(|x| (x.clone(), x.clone()))
         .collect()
 });
+
+fn extract_keywords(rule: &Rule) -> Vec<String> {
+    match rule {
+        Rule::Seq { members } | Rule::Choice { members } => {
+            members.iter().flat_map(extract_keywords).collect()
+        }
+        Rule::String { value } => vec![value.clone()],
+        _ => vec![],
+    }
+}
 
 // All queries are in one struct for easy testing. Invalid ones are detected by unit tests.
 pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| {

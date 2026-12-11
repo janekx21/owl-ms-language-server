@@ -1513,7 +1513,7 @@ async fn backend_formatting_on_ofn_should_correctly_format() -> error::Result<()
 
 
         Ontology(<http://www.co-ode.org/ontologies/pizza>
-        <http://www.co-ode.org/ontologies/pizza/2.0.0>
+            <http://www.co-ode.org/ontologies/pizza/2.0.0>
         Annotation(dc:description "An ontology about pizzas and their toppings.
 
         This is an example ontology that contains all constructs required for the various versions of the Pizza Tutorial run by Manchester University (see http://owl.cs.manchester.ac.uk/publications/talks-and-tutorials/protg-owl-tutorial)."@en)
