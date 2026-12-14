@@ -22,3 +22,4 @@ profile.json.gz
 /heaptrack.*.zst
 /stdio.txt
 /stdout.txt
+/crates/tree-sitter-owl-fn/owl-fn.so

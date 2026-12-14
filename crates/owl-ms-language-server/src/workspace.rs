@@ -145,7 +145,7 @@ pub trait OntologyDocument {
     fn local_diagnostics(&self) -> &[Diagnostic];
 
     /// Map of IRIs and where to find them
-    fn iri_locations(&self) -> HashMap<&Iri, &Vec<RangeBox<()>>>;
+    fn iri_location(&self, iri: &Iri) -> Vec<Range>;
 
     // IRI conversions
     /// Taking a (relative) abbreviated or simple IRI and resolving the (absolute) full IRI.
@@ -211,11 +211,7 @@ pub trait OntologyDocument {
     /// A keyword completion
     fn get_keyword_competions_at(&self, pos: Position) -> Vec<String>;
     /// An IRI completion at a position
-    fn get_iri_completions_at(
-        &self,
-        pos: Position,
-        workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)>; // TODO can this be done in another way???
+    fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion>; // TODO can this be done in another way???
 
     /// Searches for a declared IRI
     fn find_iri_references(&self, full_iri: &Iri, include_declaration: bool) -> Vec<Range> {
@@ -256,11 +252,20 @@ pub trait OntologyDocument {
     fn folding_range(&self) -> Vec<LineRange>;
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub struct IriCompletion {
+    pub label: String,
+    pub details: String,
+    pub edit: RangeBox<String>,
+    pub deprecated: bool,
+}
+
 pub(crate) enum HoverResult {
     Iri { iri: Iri, range: Range },
     Keyword { text: String, range: Range },
 }
 
+#[derive(Debug)]
 pub struct IriAtPosition {
     pub full_iri: Iri,
     pub is_import: bool,
@@ -272,20 +277,17 @@ pub struct IriAtPosition {
 #[derive(Debug)]
 pub enum RenameInfo {
     Iri(IriRenameInfo),
-    Prefix(String, String),
+    Prefix(String, String), // old (without :) and new prefix (without :)
 }
 
 #[derive(Debug)]
 pub struct IriRenameInfo {
     /// The IRI of the thing that gets renamed
-    pub full_iri: Iri,
+    pub old_iri: Iri,
     /// The IRI that the thing is getting renamed to
-    pub new_iri: Option<Iri>,
+    pub new_iri: Iri,
     /// The frame type of the thing that gets renamed
     pub frame_type: FrameType,
-    /// The text that actualy gets inserted.
-    /// This can e.g. be an abbreviated IRI
-    pub original: String,
 }
 
 pub struct KeywordAction {
@@ -1894,7 +1896,7 @@ pub struct FrameInfo {
 }
 
 impl FrameInfo {
-    fn merge(a: FrameInfo, b: FrameInfo) -> FrameInfo {
+    pub fn merge(a: FrameInfo, b: FrameInfo) -> FrameInfo {
         let mut c = a;
         c.extend(b);
         c
@@ -2225,28 +2227,23 @@ fn semantic_errors(doc: &InternalDocument, workspace: &Workspace) -> Vec<Diagnos
             }
         }
 
-        if let Some(vec) = doc.iri_locations().get(diff) {
-            for ele in *vec {
-                diagnostics.push(Diagnostic {
-                    range: *ele.range(),
-                    kind: DiagnosticKind::MissingIri(diff.clone()),
-                });
-            }
+        for range in doc.iri_location(diff) {
+            diagnostics.push(Diagnostic {
+                range,
+                kind: DiagnosticKind::MissingIri(diff.clone()),
+            });
         }
     }
 
-    let iri_locations = &doc.iri_locations();
     diagnostics.extend(
         workspace
             .all_frame_infos()
             .filter(|fi| fi.is_deprecated())
             .flat_map(|fi| {
-                iri_locations
-                    .get(&fi.iri)
+                doc.iri_location(&fi.iri)
                     .into_iter()
-                    .flat_map(|x| x.iter())
-                    .map(|d| Diagnostic {
-                        range: *d.range(),
+                    .map(|range| Diagnostic {
+                        range,
                         kind: DiagnosticKind::Deprecated(fi.iri.clone()),
                     })
             }),

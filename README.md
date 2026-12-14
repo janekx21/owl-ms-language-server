@@ -20,22 +20,22 @@ The language server is stable and production ready.
 |------------------------------|-----------------------------|-----------------------------|---------------------|---------------|---------------|
 | Can be imported              | ✅                          | ✅                          | ✅                  | ✅            | ✅            |
 | Syntax/Semantic Highlighting | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
-| Hover IRIs                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Hover Keywords               | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Formatting                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Inlay hints                  | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Goto Definition              | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
+| Hover IRIs                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Hover Keywords               | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Formatting                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Inlay hints                  | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Goto Definition              | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
 | Code Action: Missing IRI     | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Create Prefix   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Create Label    | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Keyword         | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Keyword Completions          | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| IRI Completions              | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Deprication Support          | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Document Symbols             | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Workspace Symbols            | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| References                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Start Rename                 | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
+| Keyword Completions          | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| IRI Completions              | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Deprication Support          | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Document Symbols             | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Workspace Symbols            | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| References                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Start Rename                 | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
 | Receive Rename               | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
 | Command: Shorten IRIs        | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Tree-Sitter Support          | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
@@ -79,19 +79,18 @@ language-servers = ["owl-ms-language-server"] # you can use the absolut path to 
 comment-token = "//"
 indent = { tab-width = 4, unit = "    " }
 grammar = "owl-ms"
-
-
-[[grammar]]
-name = "owl-ms"
-source = { git = "https://github.com/janekx21/tree-sitter-owl2-manchester-syntax", rev = "a55d6bdd3104cd64bfe7178395aa6a139b5632a9" } # replace rev with head of the repository
 ```
 
-Then fetch and build the grammar.
+<!-- [[grammar]] -->
+<!-- name = "owl-ms" -->
+<!-- source = { git = "https://github.com/janekx21/tree-sitter-owl2-manchester-syntax", rev = "a55d6bdd3104cd64bfe7178395aa6a139b5632a9" } # replace rev with head of the repository -->
 
-```bash
-helix --grammar fetch
-helix --grammar build
-```
+<!-- Then fetch and build the grammar. -->
+
+<!-- ```bash -->
+<!-- helix --grammar fetch -->
+<!-- helix --grammar build -->
+<!-- ``` -->
 
 See the helix documentation page on [adding languages](https://docs.helix-editor.com/guides/adding_languages.html).
 

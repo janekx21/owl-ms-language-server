@@ -22,7 +22,8 @@ use crate::{
     workspace::{
         changes_from_lsp, trim_full_iri_rope_slice, Annotation, Diagnostic, DocumentId,
         FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult, IriAtPosition,
-        IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo, Workspace,
+        IriCompletion, IriDefinition, KeywordAction, OntologyDocument, ParsedDocument, RenameInfo,
+        Workspace,
     },
 };
 
@@ -255,8 +256,8 @@ impl OntologyDocument for InternalTtlDocument {
         &[] // TODO
     }
 
-    fn iri_locations(&self) -> HashMap<&Iri, &Vec<RangeBox<()>>> {
-        HashMap::new() // TODO
+    fn iri_location(&self, _iri: &Iri) -> Vec<Range> {
+        vec![]
     }
 
     fn abbreviated_iri_to_full_iri(&self, iri: &Iri) -> Option<Iri> {
@@ -307,12 +308,8 @@ impl OntologyDocument for InternalTtlDocument {
                             .ok()?;
                         let iri = self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri);
 
-                        if iri == iri_rename_info.full_iri {
-                            let value = iri_rename_info
-                                .new_iri
-                                .as_ref()
-                                .and_then(|i| self.full_iri_to_abbreviated_iri(i))
-                                .unwrap_or(iri_rename_info.original.clone());
+                        if iri == iri_rename_info.old_iri {
+                            let value = self.full_iri_to_shorter_iri(&iri_rename_info.new_iri);
 
                             Some(RangeBox::new(value, iri_c.node.range))
                         } else {
@@ -377,11 +374,7 @@ impl OntologyDocument for InternalTtlDocument {
         vec![] // TODO
     }
 
-    fn get_iri_completions_at(
-        &self,
-        _pos: Position,
-        _workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)> {
+    fn get_iri_completions_at(&self, _pos: Position, _workspace: &Workspace) -> Vec<IriCompletion> {
         vec![] // TODO
     }
 

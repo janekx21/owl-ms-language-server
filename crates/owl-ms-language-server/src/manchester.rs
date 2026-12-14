@@ -1,11 +1,13 @@
 use crate::consts::{
-    child_keywords_for_kind, keyword_hover_info, DECIMAL_IRI, FLOAT_IRI, INTEGER_IRI, STRING_IRI,
+    child_keywords_for_kind, omn_keyword_hover_info, DECIMAL_IRI, FLOAT_IRI, INTEGER_IRI,
+    STRING_IRI,
 };
 use crate::error::{Error, Result, ResultIterator};
 use crate::iri::{Iri, ToIriUnchecked, TryToIri};
 use crate::pos::Position;
 use crate::queries::{
-    self, treesitter_highlight_capture_into_semantic_token_type_index, OMN_NODE_TYPES,
+    self, first_leaf, get_last_leaf, possible_nodes,
+    treesitter_highlight_capture_into_semantic_token_type_index, OMN_NODE_TYPES,
 };
 use crate::range::{Change, LineRange, RangeBox};
 use crate::workspace::{
@@ -13,8 +15,8 @@ use crate::workspace::{
     iri_to_onology_iri, node_text, post_change_ranges, retain_vec_rb, retain_vec_rb_on_remove,
     trim_full_iri_rope_slice, trim_string_value, word_before_character, Annotation, Diagnostic,
     DiagnosticKind, DocumentId, FormattingSettings, FrameInfo, FrameType, Highlights, HoverResult,
-    IriAtPosition, IriDefinition, IriRenameInfo, KeywordAction, Location, OntologyDocument,
-    OntologyId, ParsedDocument, RenameInfo, UnwrappedQueryMatch, Workspace,
+    IriAtPosition, IriCompletion, IriDefinition, IriRenameInfo, KeywordAction, Location,
+    OntologyDocument, OntologyId, ParsedDocument, RenameInfo, UnwrappedQueryMatch, Workspace,
 };
 use crate::{
     debugging::timeit, queries::OMN_ALL_QUERIES, range::Range, rope_provider::RopeProvider,
@@ -150,8 +152,13 @@ impl OntologyDocument for InternalOmnDocument {
         &self.stage2.local_diagnostics
     }
 
-    fn iri_locations(&self) -> HashMap<&Iri, &Vec<RangeBox<()>>> {
-        self.stage2.iri_locations.iter().collect()
+    fn iri_location(&self, iri: &Iri) -> Vec<Range> {
+        self.stage2
+            .iri_locations
+            .get(iri)
+            .into_iter()
+            .flat_map(|vec| vec.iter().map(|rb| *rb.range()))
+            .collect()
     }
 
     fn abbreviated_iri_to_full_iri(&self, iri: &Iri) -> Option<Iri> {
@@ -199,7 +206,7 @@ impl OntologyDocument for InternalOmnDocument {
                 })
             }
             kind => {
-                let text = keyword_hover_info(kind);
+                let text = omn_keyword_hover_info(kind);
                 if text.is_empty() {
                     None
                 } else {
@@ -335,19 +342,19 @@ impl OntologyDocument for InternalOmnDocument {
                 let full_iri =
                     trim_full_iri_rope_slice(node_text(&node, self.rope())).try_to_iri()?;
                 Some(RenameInfo::Iri(IriRenameInfo {
-                    full_iri,
-                    new_iri: Some(new_name.parse()?),
+                    old_iri: full_iri,
+                    new_iri: new_name.parse()?,
                     frame_type,
-                    original: new_name.to_string(),
                 }))
             }
             "simple_iri" => {
                 let iri = node_text(&node, self.rope()).try_to_iri()?;
                 Some(RenameInfo::Iri(IriRenameInfo {
-                    full_iri: self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri),
-                    new_iri: self.abbreviated_iri_to_full_iri(&new_name.parse()?),
+                    old_iri: self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri),
+                    new_iri: self
+                        .abbreviated_iri_to_full_iri(&new_name.parse()?)
+                        .unwrap_or(new_name.parse()?),
                     frame_type,
-                    original: new_name.to_string(),
                 }))
             }
             "abbreviated_iri" => {
@@ -369,12 +376,13 @@ impl OntologyDocument for InternalOmnDocument {
                 } else {
                     let new_original = format!("{prefix}:{new_name}");
                     Some(RenameInfo::Iri(IriRenameInfo {
-                        full_iri: self
+                        old_iri: self
                             .abbreviated_iri_to_full_iri(&text.parse()?)
                             .unwrap_or(text.parse()?),
-                        new_iri: self.abbreviated_iri_to_full_iri(&new_original.parse()?),
+                        new_iri: self
+                            .abbreviated_iri_to_full_iri(&new_original.parse()?)
+                            .unwrap_or(new_original.parse()?),
                         frame_type,
-                        original: new_original,
                     }))
                 }
             }
@@ -386,10 +394,9 @@ impl OntologyDocument for InternalOmnDocument {
         match rename_info {
             RenameInfo::Iri(rename_info) => {
                 let IriRenameInfo {
-                    full_iri,
+                    old_iri: full_iri,
                     new_iri,
                     frame_type,
-                    original,
                 } = rename_info;
 
                 self.parsed_document
@@ -418,10 +425,7 @@ impl OntologyDocument for InternalOmnDocument {
 
                         if iri.as_ref() == Some(full_iri) && &node_frame_type == frame_type {
                             Ok(Some(RangeBox::new(
-                                new_iri
-                                    .clone()
-                                    .map(|new_iri| self.full_iri_to_shorter_iri(&new_iri))
-                                    .unwrap_or(original.clone()),
+                                self.full_iri_to_shorter_iri(&new_iri),
                                 range,
                             )))
                         } else {
@@ -577,11 +581,7 @@ impl OntologyDocument for InternalOmnDocument {
             .collect_vec()
     }
 
-    fn get_iri_completions_at(
-        &self,
-        pos: Position,
-        workspace: &Workspace,
-    ) -> Vec<(String, String, String, bool)> {
+    fn get_iri_completions_at(&self, pos: Position, workspace: &Workspace) -> Vec<IriCompletion> {
         let pos_one_left = pos.moved_left(1, self.rope());
         let node = self
             .tree()
@@ -603,12 +603,12 @@ impl OntologyDocument for InternalOmnDocument {
                     if iri == partial_text {
                         None
                     } else {
-                        Some((
-                            frame.label(workspace).unwrap_or(full),
-                            frame.info_display(workspace),
-                            iri,
-                            frame.is_deprecated(),
-                        ))
+                        Some(IriCompletion {
+                            label: frame.label(workspace).unwrap_or(full),
+                            details: frame.info_display(workspace),
+                            edit: RangeBox::new(iri, node.range().into()),
+                            deprecated: frame.is_deprecated(),
+                        })
                     }
                 })
                 .collect_vec()
@@ -1962,44 +1962,6 @@ pub fn syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
                 }
             }
         }
-    }
-}
-
-fn possible_nodes(node: Node<'_>) -> HashSet<&'static str> {
-    if !node.is_error() {
-        return HashSet::new();
-    }
-
-    let state = first_leaf(node).parse_state();
-
-    let names = LANGUAGE_OMN
-        .lookahead_iterator(state)
-        .map(|mut it| it.iter_names().collect())
-        .unwrap_or_default();
-
-    names
-}
-
-fn first_leaf(node: Node<'_>) -> Node<'_> {
-    let mut current = node;
-    while let Some(child) = current.child(0) {
-        current = child;
-    }
-    current
-}
-
-fn get_last_leaf(node: Node<'_>) -> Node<'_> {
-    debug!("Get last leaf of {node}");
-    if node.child_count() > 0 {
-        if let Some(c) = node.child(node.child_count() - 1) {
-            debug!("Goto child {c} with index {}", node.child_count() - 1);
-            get_last_leaf(c)
-        } else {
-            node
-        }
-    } else {
-        debug!("End on {node}");
-        node
     }
 }
 

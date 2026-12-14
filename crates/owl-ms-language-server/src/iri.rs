@@ -65,6 +65,7 @@ impl Iri {
         REUSE_IRI.str(self)
     }
 
+    /// Resolves a relative iri to a full iri but fails for full iris
     pub fn try_to_full(&self, prefixes: &HashMap<String, RangeBox<String>>) -> Option<Self> {
         if let Some((prefix, simple_iri)) = self.as_str().split_once(':') {
             prefixes.get(prefix).and_then(|resolved_prefix| {

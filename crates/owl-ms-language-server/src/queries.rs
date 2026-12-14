@@ -1,13 +1,28 @@
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
+use itertools::Itertools;
+use log::debug;
 use serde::{Deserialize, Serialize};
-use tree_sitter_c2rust::Query;
+use tree_sitter_c2rust::{Node, Query};
 
 use crate::{functional::LANGUAGE_OFN, turtle::LANGUAGE_TTL, LANGUAGE_OMN};
 
 pub static OMN_NODE_TYPES: LazyLock<HashMap<String, StaticNode>> = LazyLock::new(|| {
     let node_types: Vec<StaticNode> =
         serde_json::from_str(tree_sitter_owl_ms::NODE_TYPES).expect("valid node types");
+
+    node_types
+        .iter()
+        .map(|node| (node.type_.clone(), (*node).clone()))
+        .collect::<HashMap<String, StaticNode>>()
+});
+
+pub static OFN_NODE_TYPES: LazyLock<HashMap<String, StaticNode>> = LazyLock::new(|| {
+    let node_types: Vec<StaticNode> =
+        serde_json::from_str(tree_sitter_owl_fn::NODE_TYPES).expect("valid node types");
 
     node_types
         .iter()
@@ -146,23 +161,57 @@ pub struct OfnAllQueries {
     pub prefix: Query,
     pub definition: Query,
     pub import: Query,
+    pub folds: Query,
+    pub annotations: Query,
+}
+
+pub static OFN_GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
+    serde_json::from_str(tree_sitter_owl_fn::GRAMMAR).expect("valid grammar json")
+});
+
+/// Maps keyword rule names to keyword texts
+pub static OFN_KEYWORDS_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    OFN_GRAMMAR
+        .rules
+        .values()
+        .flat_map(extract_keywords)
+        .filter(|x| {
+            x.len() > 1
+                && x.chars().all(char::is_alphabetic)
+                && x.chars().next().is_some_and(char::is_uppercase)
+        })
+        .unique()
+        .inspect(|x| debug!("keyword - {x}"))
+        .map(|x| (x.clone(), x.clone()))
+        .collect()
+});
+
+fn extract_keywords(rule: &Rule) -> Vec<String> {
+    match rule {
+        Rule::Seq { members } | Rule::Choice { members } => {
+            members.iter().flat_map(extract_keywords).collect()
+        }
+        Rule::String { value } => vec![value.clone()],
+        _ => vec![],
+    }
 }
 
 // All queries are in one struct for easy testing. Invalid ones are detected by unit tests.
-pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| OfnAllQueries {
-    iri_query_all: Query::new(&LANGUAGE_OFN, "(IRI)@iri").expect("valid query"),
-    prefix: Query::new(
-        &LANGUAGE_OFN,
-        "
+pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| {
+    OfnAllQueries {
+        iri_query_all: Query::new(&LANGUAGE_OFN, "(IRI)@iri").expect("valid query"),
+        prefix: Query::new(
+            &LANGUAGE_OFN,
+            "
         (prefixDeclaration
             (prefixName)@prefix_name
             (fullIRI)@full_iri
         )",
-    )
-    .expect("valid query"),
-    definition: Query::new(
-        &LANGUAGE_OFN,
-        "
+        )
+        .expect("valid query"),
+        definition: Query::new(
+            &LANGUAGE_OFN,
+            "
         (Declaration
             (Entity
                 [
@@ -175,9 +224,35 @@ pub static OFN_ALL_QUERIES: LazyLock<OfnAllQueries> = LazyLock::new(|| OfnAllQue
                 ]
             )
         )",
-    )
-    .expect("valid query"),
-    import: Query::new(&LANGUAGE_OFN, "(Import (IRI)@iri)").expect("valid query"),
+        )
+        .expect("valid query"),
+        import: Query::new(&LANGUAGE_OFN, "(Import (IRI)@iri)").expect("valid query"),
+        folds: Query::new(&LANGUAGE_OFN, tree_sitter_owl_fn::FOLDS_QUERY).expect("valid query"),
+
+        // AnnotationAssertion(rdfs:label pizza:American "American"@en)
+        annotations: Query::new(
+            &LANGUAGE_OFN,
+            "
+            (AnnotationAssertion
+                (AnnotationProperty (IRI)@property_iri)
+                (AnnotationSubject (IRI)@subject_iri)
+                (AnnotationValue (Literal [
+                    (stringLiteralNoLanguage
+                        (quotedString)@value_string)
+
+                    (stringLiteralWithLanguage
+                        (quotedString)@value_string
+                        (languageTag)@language_tag)
+
+                    (typedLiteral
+                        (lexicalForm (quotedString)@value_string)
+                        (Datatype (IRI)@datatype_iri))
+                ]))
+            )
+    ",
+        )
+        .expect("valid query"),
+    }
 });
 
 pub struct TtlAllQueries {
@@ -493,6 +568,46 @@ pub fn treesitter_highlight_capture_into_semantic_token_type_index(str: &str) ->
         // language tags (@en, @fr-CA)
         "attribute" => 22, // SemanticTokenType::DECORATOR,
         _ => todo!("highlight capture {} not implemented", str),
+    }
+}
+
+// Language indepentend tree functions
+
+pub fn possible_nodes(node: Node<'_>) -> HashSet<&'static str> {
+    if !node.is_error() {
+        return HashSet::new();
+    }
+
+    let state = first_leaf(node).parse_state();
+
+    let names = LANGUAGE_OMN
+        .lookahead_iterator(state)
+        .map(|mut it| it.iter_names().collect())
+        .unwrap_or_default();
+
+    names
+}
+
+pub fn first_leaf(node: Node<'_>) -> Node<'_> {
+    let mut current = node;
+    while let Some(child) = current.child(0) {
+        current = child;
+    }
+    current
+}
+
+pub fn get_last_leaf(node: Node<'_>) -> Node<'_> {
+    debug!("Get last leaf of {node}");
+    if node.child_count() > 0 {
+        if let Some(c) = node.child(node.child_count() - 1) {
+            debug!("Goto child {c} with index {}", node.child_count() - 1);
+            get_last_leaf(c)
+        } else {
+            node
+        }
+    } else {
+        debug!("End on {node}");
+        node
     }
 }
 
