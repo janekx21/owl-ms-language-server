@@ -6,9 +6,9 @@ Ontology: <http://a.b/multi-file/other>
 
 Class: class-in-other-2-file
     Annotations: rdfs:label "This class is in the other 2 file"
-    # Annotations: owl:depricated "true", owl:depricated "true"
-    # Annotations: owl:depricated "true"
+    # Annotations: owl:deprecated "true", owl:deprecated "true"
+    # Annotations: owl:deprecated "true"
 
 AnnotationProperty: rdfs:label
 
-AnnotationProperty: owl:depricated
+AnnotationProperty: owl:deprecated

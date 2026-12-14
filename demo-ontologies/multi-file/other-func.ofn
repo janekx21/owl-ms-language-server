@@ -13,4 +13,6 @@ Ontology(<http://a.b/multi-file/other-func>
 
 Declaration(Class(b:zz))
 
+AnnotationAssertion(owl:deprecated b:zz  "true"^^xsd:bool)
+
 )

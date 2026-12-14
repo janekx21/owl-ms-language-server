@@ -8,7 +8,7 @@ Ontology: <http://small/ontology>
 AnnotationProperty: rdfs:label
 
 
-AnnotationProperty: depricated
+AnnotationProperty: deprecated
 
 
 Datatype: bool
@@ -29,7 +29,7 @@ Class: :B
     SubClassOf: owl:Thing
 
 Class: <http://small/ontology#B>
-    Annotations: rdfs:label "B thing", depricated "true"^^bool
+    Annotations: rdfs:label "B thing", deprecated "true"^^bool
     SubClassOf: owl:Thing
 
 Class: owl:Thing
