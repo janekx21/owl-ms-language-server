@@ -252,7 +252,7 @@ pub trait OntologyDocument {
     fn folding_range(&self) -> Vec<LineRange>;
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq)]
 pub struct IriCompletion {
     pub label: String,
     pub details: String,

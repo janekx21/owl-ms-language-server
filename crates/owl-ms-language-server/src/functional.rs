@@ -276,7 +276,6 @@ fn gen_prefixes(parsed_document: &ParsedDocument) -> HashMap<String, RangeBox<St
         }
 
         let iri = trim_full_iri_rope_slice(full_iri_c.node.text).to_string();
-        // TODO range is zero!
         prefixes.insert(name, RangeBox::new(iri, prefix_name_c.node.range));
     }
     prefixes
@@ -321,103 +320,8 @@ fn gen_imports(parsed_document: &ParsedDocument) -> Vec<Iri> {
         .collect()
 }
 
-fn gen_syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
-    syntax_errors(parsed_document)
-}
-
-fn gen_annotations(
-    parsed_document: &ParsedDocument,
-    prefixes: &HashMap<String, RangeBox<String>>,
-) -> Vec<Annotation> {
-    parsed_document
-        .query(&OFN_ALL_QUERIES.annotations)
-        .into_iter()
-        .filter_map(|m| {
-            let prop_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "property_iri")
-                .expect("valid capture");
-
-            let sub_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "subject_iri")
-                .expect("valid capture");
-
-            let val_s_c =
-                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "value_string")
-                    .expect("valid capture");
-
-            let language =
-                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "language_tag")
-                    .and_then(|lt_c| {
-                        Language::try_from(lt_c.node.text.to_string().trim_start_matches('@')).ok()
-                    });
-
-            let datatype =
-                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "datatype_iri")
-                    .and_then(|datatype_iri_c| {
-                        trim_full_iri_rope_slice(datatype_iri_c.node.text)
-                            .try_to_iri()
-                            .ok()?
-                            .try_to_full(prefixes)
-                    })
-                    .unwrap_or(STRING_IRI.to_iri_unchecked());
-
-            Some(Annotation {
-                frame_iri: trim_full_iri_rope_slice(sub_c.node.text)
-                    .try_to_iri()
-                    .ok()?
-                    .try_to_full(prefixes)?,
-                iri: trim_full_iri_rope_slice(prop_c.node.text)
-                    .try_to_iri()
-                    .ok()?
-                    .try_to_full(prefixes)?,
-                string_value: trim_quoted_string(val_s_c.node.text),
-                language,
-                datatype,
-            })
-        })
-        .inspect(|a| debug!("- {a:?}"))
-        .collect()
-}
-
-fn gen_frame_infos(
-    definitions: &[RangeBox<IriDefinition>],
-    annotations: &[Annotation],
-    self_uri: &Url,
-) -> Vec<FrameInfo> {
-    definitions
-        .iter()
-        .map(|d| FrameInfo {
-            iri: d.value().iri.clone(),
-            annotations: annotations
-                .iter()
-                .filter(|a| a.frame_iri == d.value().iri)
-                .cloned()
-                .collect(),
-            frame_type: d.value().kind,
-            definitions: vec![crate::workspace::Location {
-                uri: self_uri.clone(),
-                range: *d.range(),
-            }],
-        })
-        .into_group_map_by(|f| (f.iri.clone(), f.frame_type))
-        .into_values()
-        .map(|fis| {
-            fis.into_iter()
-                .tree_reduce(FrameInfo::merge)
-                .expect("at least one element")
-        })
-        .collect()
-}
-
-fn trim_quoted_string(rc: RopeSlice) -> String {
-    if let Some(slice) = rc.as_str() {
-        // This does not need to allocate twice
-        slice.trim_matches('"').to_string()
-    } else {
-        rc.to_string().trim_matches('"').to_string()
-    }
-}
-
 /// Generate the diagnostics for a single node, walking recursively down to every child and every syntax error within
-pub fn syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
+fn gen_syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
     let mut cursor = parsed_document.tree().root_node().walk();
     let mut diagnostics = Vec::<Diagnostic>::new();
 
@@ -523,6 +427,97 @@ pub fn syntax_errors(parsed_document: &ParsedDocument) -> Vec<Diagnostic> {
                 }
             }
         }
+    }
+}
+
+fn gen_annotations(
+    parsed_document: &ParsedDocument,
+    prefixes: &HashMap<String, RangeBox<String>>,
+) -> Vec<Annotation> {
+    parsed_document
+        .query(&OFN_ALL_QUERIES.annotations)
+        .into_iter()
+        .filter_map(|m| {
+            let prop_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "property_iri")
+                .expect("valid capture");
+
+            let sub_c = capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "subject_iri")
+                .expect("valid capture");
+
+            let val_s_c =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "value_string")
+                    .expect("valid capture");
+
+            let language =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "language_tag")
+                    .and_then(|lt_c| {
+                        Language::try_from(lt_c.node.text.to_string().trim_start_matches('@')).ok()
+                    });
+
+            let datatype =
+                capture_by_name(&OFN_ALL_QUERIES.annotations, &m.captures, "datatype_iri")
+                    .and_then(|datatype_iri_c| {
+                        trim_full_iri_rope_slice(datatype_iri_c.node.text)
+                            .try_to_iri()
+                            .ok()?
+                            .try_to_full(prefixes)
+                    })
+                    .unwrap_or(STRING_IRI.to_iri_unchecked());
+
+            Some(Annotation {
+                frame_iri: trim_full_iri_rope_slice(sub_c.node.text)
+                    .try_to_iri()
+                    .ok()?
+                    .try_to_full(prefixes)?,
+                iri: trim_full_iri_rope_slice(prop_c.node.text)
+                    .try_to_iri()
+                    .ok()?
+                    .try_to_full(prefixes)?,
+                string_value: trim_quoted_string(val_s_c.node.text),
+                language,
+                datatype,
+            })
+        })
+        .inspect(|a| debug!("- {a:?}"))
+        .collect()
+}
+
+fn gen_frame_infos(
+    definitions: &[RangeBox<IriDefinition>],
+    annotations: &[Annotation],
+    self_uri: &Url,
+) -> Vec<FrameInfo> {
+    definitions
+        .iter()
+        .map(|d| FrameInfo {
+            iri: d.value().iri.clone(),
+            annotations: annotations
+                .iter()
+                .filter(|a| a.frame_iri == d.value().iri)
+                .cloned()
+                .collect(),
+            frame_type: d.value().kind,
+            definitions: vec![crate::workspace::Location {
+                uri: self_uri.clone(),
+                range: *d.range(),
+            }],
+        })
+        .into_group_map_by(|f| (f.iri.clone(), f.frame_type))
+        .into_values()
+        .map(|fis| {
+            fis.into_iter()
+                .tree_reduce(FrameInfo::merge)
+                .expect("at least one element")
+        })
+        .collect()
+}
+
+fn trim_quoted_string(rc: RopeSlice) -> String {
+    if let Some(slice) = rc.as_str() {
+        // This does not need to allocate twice
+        slice.trim_matches('"').to_string()
+    } else {
+        rc.to_string().trim_matches('"').to_string()
     }
 }
 
@@ -1043,7 +1038,7 @@ fn to_doc(node: &Node, rope: &Rope, options: &FormattingSettings) -> RcDoc<'stat
                         RcDoc::softline(),
                         version_iri_doc,
                     ])
-                    .nest(options.tab_size as isize),
+                    .nest(isize::try_from(options.tab_size).expect("tab size should not truncate")),
                     RcDoc::intersperse(
                         children
                             .iter()
@@ -1164,5 +1159,42 @@ mod tests {
 
         // Assert
         assert_eq!(completions, keywords);
+    }
+
+    #[test]
+    fn iri_completion_abbr() {
+        iri_completions_helper(
+            &indoc! {"
+                Prefix(:=<http://exammple/onto#>)
+                Ontology(
+                    Declaration(Class(:hello))
+
+                    SubClassOf(:he#cursor#)
+                )
+            "},
+            &["http://exammple/onto#hello"],
+        );
+    }
+
+    fn iri_completions_helper(ont: &str, completions: &[&str]) {
+        // Arrange
+        let cursor = ont.find("#cursor#").unwrap();
+        let ont = ont.replace("#cursor#", "");
+        let dir = TempDir::new("owl-ms-test").unwrap();
+        let path = dir.path().join("foo.ofn");
+        let doc = InternalOfnDocument::new(Url::from_file_path(path.clone()).unwrap(), 0, ont);
+        let cursor = Position::new_from_byte_index(doc.rope(), cursor);
+        let mut ws = Workspace::new(tower_lsp::lsp_types::WorkspaceFolder {
+            uri: Url::from_file_path(dir).unwrap(),
+            name: "test".into(),
+        });
+        ws.insert_internal_document(crate::workspace::InternalDocument::Ofn(doc));
+        let doc = ws.get_internal_document(&path).unwrap();
+
+        // Act
+        let res = doc.get_iri_completions_at(cursor, &ws);
+
+        // Assert
+        assert_eq!(res.into_iter().map(|c| c.label).collect_vec(), completions);
     }
 }
