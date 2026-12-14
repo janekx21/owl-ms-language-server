@@ -1091,6 +1091,7 @@ mod tests {
 
     use super::*;
     use indoc::indoc;
+    use tempdir::TempDir;
     use test_log::{self, test};
 
     #[test]
@@ -1153,7 +1154,9 @@ mod tests {
         // Arrange
         let cursor = ont.find("#cursor#").unwrap();
         let ont = ont.replace("#cursor#", "");
-        let doc = InternalOfnDocument::new(Url::parse("file:///foo.ofn").unwrap(), 0, ont);
+        let dir = TempDir::new("owl-ms-test").unwrap();
+        let path = dir.path().join("foo.ofn");
+        let doc = InternalOfnDocument::new(Url::from_file_path(path).unwrap(), 0, ont);
         let cursor = Position::new_from_byte_index(doc.rope(), cursor);
 
         // Act
