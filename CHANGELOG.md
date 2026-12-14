@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.3...v1.6.0) (2026-12-14)
+
+
+### Features
+
+* [#246](https://github.com/janekx21/owl-ms-language-server/issues/246) resolve functional todos ([#255](https://github.com/janekx21/owl-ms-language-server/issues/255)) ([2bcee83](https://github.com/janekx21/owl-ms-language-server/commit/2bcee8375cf1e442cdd3853230e2ecdef26b2842))
+
 ## [1.5.3](https://github.com/janekx21/owl-ms-language-server/compare/v1.5.2...v1.5.3) (2026-12-11)
 
 
