@@ -200,6 +200,30 @@ impl InternalOfnDocument {
     fn prefix_name_trim_colon(&self, v: &RangeBox<String>) -> Range {
         Range::new(v.range().start, v.range().end.moved_left(1, self.rope()))
     }
+
+    fn trim_full_iri(&self, i: &Range) -> Range {
+        // Move the range to fit
+        let mut range = *i;
+        let start_byte = range.start.byte_index(self.parsed_document.rope());
+        let end_byte = range.end.byte_index(self.parsed_document.rope());
+        let text = self
+            .parsed_document
+            .rope()
+            .get_byte_slice(start_byte..end_byte);
+        debug!(
+            "rope slice {start_byte}:{end_byte} -> {:?}",
+            text.map(|t| t.to_string())
+        );
+
+        if text.and_then(|x| x.get_char(0)) == Some('<') {
+            range.start = range.start.moved_right(1, self.parsed_document.rope());
+        }
+        if text.and_then(|x| x.get_char(x.len_chars().saturating_sub(1))) == Some('>') {
+            range.end = range.end.moved_left(1, self.parsed_document.rope());
+        }
+
+        range
+    }
 }
 
 fn gen_folds(parsed_document: &ParsedDocument) -> Vec<LineRange> {
@@ -225,6 +249,7 @@ fn gen_references(
         .into_iter()
         .filter_map(|m| {
             let iri_c = m.captures.first().expect("should be one");
+
             trim_full_iri_rope_slice(iri_c.node.text)
                 .try_to_iri()
                 .ok()
@@ -559,6 +584,10 @@ impl OntologyDocument for InternalOfnDocument {
     }
 
     fn definitions(&self) -> Vec<&RangeBox<IriDefinition>> {
+        debug!(
+            "get definitions of func {:?} and got {:#?}",
+            self.id, self.definitions
+        );
         self.definitions.iter().collect()
     }
 
@@ -634,44 +663,49 @@ impl OntologyDocument for InternalOfnDocument {
     }
 
     fn rename_range(&self, pos: Position) -> Option<Range> {
-        self.iri_at(pos).map(|i| *i.range()).or_else(|| {
-            self.prefix_at(pos)
-                .map(|(_, v)| self.prefix_name_trim_colon(v))
-        })
+        self.iri_at(pos)
+            .map(|i| self.trim_full_iri(i.range()))
+            .or_else(|| {
+                self.prefix_at(pos)
+                    .map(|(_, v)| self.prefix_name_trim_colon(v))
+            })
     }
 
     fn rename_info_at(&self, pos: Position, new_name: &str) -> Result<Option<RenameInfo>> {
+        debug!("func rename info at {pos} {new_name}");
         Ok(self
             .iri_at(pos)
             .and_then(|i| {
+                debug!("rename frame {:?}", i.value());
                 let new_iri = Iri::from_str(new_name).ok()?;
-                let new_full_iri = self.abbreviated_iri_to_full_iri(&new_iri)?;
+
+                // TODO Problem! What if this is a full iri
+                let new_full_iri = self
+                    .abbreviated_iri_to_full_iri(&new_iri)
+                    .unwrap_or(new_iri);
+
                 Some(RenameInfo::Iri(crate::workspace::IriRenameInfo {
-                    full_iri: i.value().full_iri.clone(),
-                    new_iri: Some(new_full_iri),
+                    old_iri: i.value().full_iri.clone(),
+                    new_iri: new_full_iri,
                     frame_type: i.value().frame_type?,
-                    original: new_name.to_string(),
                 }))
             })
             .or_else(|| {
                 self.prefix_at(pos)
                     .map(|(k, _)| RenameInfo::Prefix(k.clone(), new_name.to_string()))
             })
-            .inspect(|i| debug!("{i:?}")))
+            .inspect(|i| debug!("rename info result{i:?}")))
     }
 
     fn rename_edits(&self, rename_info: &RenameInfo) -> Vec<RangeBox<String>> {
+        debug!("rename info func {rename_info:#?}");
         match rename_info {
             RenameInfo::Iri(iri_rename_info) => self
                 .references
                 .iter()
                 .filter_map(|iri_box| {
-                    if iri_box.value() == &iri_rename_info.full_iri {
-                        let value = iri_rename_info
-                            .new_iri
-                            .as_ref()
-                            .and_then(|i| self.full_iri_to_abbreviated_iri(i))
-                            .unwrap_or(iri_rename_info.original.clone());
+                    if iri_box.value() == &iri_rename_info.old_iri {
+                        let value = self.full_iri_to_shorter_iri(&iri_rename_info.new_iri);
 
                         Some(RangeBox::new(value, *iri_box.range()))
                     } else {

@@ -1127,6 +1127,7 @@ impl LanguageServer for Backend {
                 change_annotations: None,
             }))
         } else {
+            warn!("no rename info at {pos} for {new_name}");
             Ok(None)
         }
     }

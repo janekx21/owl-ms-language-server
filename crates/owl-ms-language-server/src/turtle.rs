@@ -308,12 +308,8 @@ impl OntologyDocument for InternalTtlDocument {
                             .ok()?;
                         let iri = self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri);
 
-                        if iri == iri_rename_info.full_iri {
-                            let value = iri_rename_info
-                                .new_iri
-                                .as_ref()
-                                .and_then(|i| self.full_iri_to_abbreviated_iri(i))
-                                .unwrap_or(iri_rename_info.original.clone());
+                        if iri == iri_rename_info.old_iri {
+                            let value = self.full_iri_to_shorter_iri(&iri_rename_info.new_iri);
 
                             Some(RangeBox::new(value, iri_c.node.range))
                         } else {

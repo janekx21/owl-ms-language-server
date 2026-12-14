@@ -1,15 +1,16 @@
-Prefix(:=<http://a.b/multi-file#>)
+Prefix(:=<http://a.b/multi-file-func#>)
 Prefix(o:=<http://a.b/multi-file#>)
 Prefix(owl:=<http://www.w3.org/2002/07/owl#>)
 Prefix(rdf:=<http://www.w3.org/1999/02/22-rdf-syntax-ns#>)
 Prefix(xml:=<http://www.w3.org/XML/1998/namespace>)
 Prefix(xsd:=<http://www.w3.org/2001/XMLSchema#>)
 Prefix(rdfs:=<http://www.w3.org/2000/01/rdf-schema#>)
+Prefix(b:=<http://a/b#>)
 
 
 Ontology(<http://a.b/multi-file/other-func>
 <http://a.b/multi-file/other-func>
 
-Declaration(Class(:class-in-other-func))
+Declaration(Class(b:zz))
 
 )

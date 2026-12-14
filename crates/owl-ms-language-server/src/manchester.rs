@@ -342,19 +342,19 @@ impl OntologyDocument for InternalOmnDocument {
                 let full_iri =
                     trim_full_iri_rope_slice(node_text(&node, self.rope())).try_to_iri()?;
                 Some(RenameInfo::Iri(IriRenameInfo {
-                    full_iri,
-                    new_iri: Some(new_name.parse()?),
+                    old_iri: full_iri,
+                    new_iri: new_name.parse()?,
                     frame_type,
-                    original: new_name.to_string(),
                 }))
             }
             "simple_iri" => {
                 let iri = node_text(&node, self.rope()).try_to_iri()?;
                 Some(RenameInfo::Iri(IriRenameInfo {
-                    full_iri: self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri),
-                    new_iri: self.abbreviated_iri_to_full_iri(&new_name.parse()?),
+                    old_iri: self.abbreviated_iri_to_full_iri(&iri).unwrap_or(iri),
+                    new_iri: self
+                        .abbreviated_iri_to_full_iri(&new_name.parse()?)
+                        .unwrap_or(new_name.parse()?),
                     frame_type,
-                    original: new_name.to_string(),
                 }))
             }
             "abbreviated_iri" => {
@@ -376,12 +376,13 @@ impl OntologyDocument for InternalOmnDocument {
                 } else {
                     let new_original = format!("{prefix}:{new_name}");
                     Some(RenameInfo::Iri(IriRenameInfo {
-                        full_iri: self
+                        old_iri: self
                             .abbreviated_iri_to_full_iri(&text.parse()?)
                             .unwrap_or(text.parse()?),
-                        new_iri: self.abbreviated_iri_to_full_iri(&new_original.parse()?),
+                        new_iri: self
+                            .abbreviated_iri_to_full_iri(&new_original.parse()?)
+                            .unwrap_or(new_original.parse()?),
                         frame_type,
-                        original: new_original,
                     }))
                 }
             }
@@ -393,10 +394,9 @@ impl OntologyDocument for InternalOmnDocument {
         match rename_info {
             RenameInfo::Iri(rename_info) => {
                 let IriRenameInfo {
-                    full_iri,
+                    old_iri: full_iri,
                     new_iri,
                     frame_type,
-                    original,
                 } = rename_info;
 
                 self.parsed_document
@@ -425,10 +425,7 @@ impl OntologyDocument for InternalOmnDocument {
 
                         if iri.as_ref() == Some(full_iri) && &node_frame_type == frame_type {
                             Ok(Some(RangeBox::new(
-                                new_iri
-                                    .clone()
-                                    .map(|new_iri| self.full_iri_to_shorter_iri(&new_iri))
-                                    .unwrap_or(original.clone()),
+                                self.full_iri_to_shorter_iri(&new_iri),
                                 range,
                             )))
                         } else {

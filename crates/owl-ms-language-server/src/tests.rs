@@ -3691,6 +3691,137 @@ async fn backend_rename_should_work_for_functinal() {
 }
 
 #[test(tokio::test)]
+async fn backend_rename_on_full_iri_should_work_for_functinal() {
+    setup();
+    // Arrange
+    let tmp_dir = arrange_workspace_folders(|dir| {
+        vec![
+            WorkspaceMember::CatalogFile(
+                Catalog::new(dir.join("catalog-v001.xml").to_str().unwrap())
+                    .with_uri("http://example/func", "func.ofn"),
+            ),
+            WorkspaceMember::OfnFile {
+                name: "func.ofn".into(),
+                content: indoc! {r#"
+                    Prefix(:=<http://example/onto#>)
+
+
+                    Ontology(<http://example/onto>
+                    <http://example/onto>
+
+                    Import(<http://example/func-2>)
+                    Declaration(Class(<http://example.com/another-onto#class-in-func>))
+
+                    )
+                "#}
+                .into(),
+            },
+        ]
+    });
+
+    let service = arrange_backend(
+        Some(WorkspaceFolder {
+            uri: Url::from_directory_path(tmp_dir.path()).unwrap(),
+            name: "test workspace".into(),
+        }),
+        vec![
+            ("http://www.w3.org/2000/01/rdf-schema", ""), //dummy
+        ],
+    )
+    .await;
+
+    let url = arrange_main_omn(
+        &tmp_dir,
+        &service,
+        indoc! {"
+            Prefix: : <http://example/onto#>
+
+            Ontology: <http://example/onto> <http://example/onto>
+            Import: <http://example/func>
+
+            Class: class-in-main
+                SubClassOf: <http://example.com/another-onto#class-in-func>
+    "},
+    )
+    .await;
+
+    // Act
+    let result = service
+        .inner()
+        .rename(RenameParams {
+            text_document_position: TextDocumentPositionParams {
+                text_document: TextDocumentIdentifier { uri: url.clone() },
+                position: lsp_types::Position {
+                    line: 6,
+                    character: 20,
+                },
+            },
+            new_name: "http://example.com/another-onto#class-in-func-2".to_string(),
+            work_done_progress_params: WorkDoneProgressParams {
+                work_done_token: None,
+            },
+        })
+        .await;
+
+    // Assert
+    assert_empty_diagnostics(&service).await;
+    let result = result.unwrap();
+    let result = result.unwrap();
+
+    info!("{result:#?}");
+
+    let changes = result.changes.unwrap();
+    for (url, edits) in changes {
+        service
+            .inner()
+            .did_change(DidChangeTextDocumentParams {
+                text_document: VersionedTextDocumentIdentifier {
+                    uri: url.clone(),
+                    version: 1,
+                },
+                content_changes: edits
+                    .iter()
+                    .sorted_by_key(|e| e.range.start)
+                    .rev()
+                    .map(|e| TextDocumentContentChangeEvent {
+                        range: Some(e.range),
+                        range_length: None,
+                        text: e.new_text.clone(),
+                    })
+                    .collect(),
+            })
+            .await;
+    }
+
+    let sync = service.inner().read_sync().await;
+    let workspaces = sync.workspaces();
+    let workspace = workspaces.iter().exactly_one().unwrap();
+    info!("{:#?}", workspace.internal_documents());
+
+    // func
+    let doc_func = workspace
+        .get_internal_document(&tmp_dir.path().join("func.ofn"))
+        .unwrap();
+    let doc_func_content = doc_func.rope().to_string();
+
+    assert_eq!(
+        doc_func_content,
+        indoc! {"
+            Prefix(:=<http://example/onto#>)
+
+
+            Ontology(<http://example/onto>
+            <http://example/onto>
+
+            Import(<http://example/func-2>)
+            Declaration(Class(<http://example.com/another-onto#class-in-func-2>))
+
+            )
+        "}
+    );
+}
+
+#[test(tokio::test)]
 async fn backend_rename_should_work_for_ttl() {
     setup();
     // Arrange

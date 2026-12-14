@@ -265,6 +265,7 @@ pub(crate) enum HoverResult {
     Keyword { text: String, range: Range },
 }
 
+#[derive(Debug)]
 pub struct IriAtPosition {
     pub full_iri: Iri,
     pub is_import: bool,
@@ -282,14 +283,11 @@ pub enum RenameInfo {
 #[derive(Debug)]
 pub struct IriRenameInfo {
     /// The IRI of the thing that gets renamed
-    pub full_iri: Iri,
+    pub old_iri: Iri,
     /// The IRI that the thing is getting renamed to
-    pub new_iri: Option<Iri>,
+    pub new_iri: Iri,
     /// The frame type of the thing that gets renamed
     pub frame_type: FrameType,
-    /// The text that actualy gets inserted.
-    /// This can e.g. be an abbreviated IRI
-    pub original: String,
 }
 
 pub struct KeywordAction {
