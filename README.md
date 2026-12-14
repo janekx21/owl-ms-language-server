@@ -20,22 +20,22 @@ The language server is stable and production ready.
 |------------------------------|-----------------------------|-----------------------------|---------------------|---------------|---------------|
 | Can be imported              | ✅                          | ✅                          | ✅                  | ✅            | ✅            |
 | Syntax/Semantic Highlighting | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
-| Hover IRIs                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Hover Keywords               | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Formatting                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Inlay hints                  | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Goto Definition              | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
+| Hover IRIs                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Hover Keywords               | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Formatting                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Inlay hints                  | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Goto Definition              | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
 | Code Action: Missing IRI     | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Create Prefix   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Create Label    | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Code Action: Keyword         | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Keyword Completions          | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| IRI Completions              | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Deprication Support          | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Document Symbols             | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Workspace Symbols            | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| References                   | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
-| Start Rename                 | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
+| Keyword Completions          | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| IRI Completions              | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Deprication Support          | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Document Symbols             | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Workspace Symbols            | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| References                   | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
+| Start Rename                 | ✅                          | ✅                          | ❌                  | ❌            | ❌            |
 | Receive Rename               | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
 | Command: Shorten IRIs        | ✅                          | ❌                          | ❌                  | ❌            | ❌            |
 | Tree-Sitter Support          | ✅                          | ✅                          | ✅                  | ❌            | ❌            |
